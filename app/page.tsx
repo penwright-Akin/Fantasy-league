@@ -151,6 +151,8 @@ export default function Home() {
   const [badges, setBadges] = useState<string[]>([]);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [badgeClaimed, setBadgeClaimed] = useState(false);
+  const [showVs, setShowVs] = useState(false);
+  const [vsCopied, setVsCopied] = useState(false);
 
   useEffect(() => {
     try {
@@ -198,12 +200,22 @@ export default function Home() {
       const cPicks = (params.get("challenge") || "").split(",").filter((t) => BY_TICKER[t]);
       const cCaptain = params.get("captain") || "";
       if (cPicks.length === SQUAD_SIZE && cPicks.includes(cCaptain)) {
-        setChallenger({
+        const c: Challenger = {
           manager: (params.get("manager") || "A rival manager").slice(0, 40),
           picks: cPicks,
           captain: cCaptain,
           points: params.get("pts") ? Number(params.get("pts")) : null,
-        });
+        };
+        setChallenger(c);
+        localStorage.setItem("fsl-challenge", JSON.stringify(c));
+        setTab("League");
+        setShowVs(true);
+      } else {
+        const savedChallenge = JSON.parse(localStorage.getItem("fsl-challenge") || "null");
+        if (savedChallenge && Array.isArray(savedChallenge.picks) && savedChallenge.picks.length === SQUAD_SIZE
+            && savedChallenge.picks.every((t: string) => BY_TICKER[t]) && savedChallenge.picks.includes(savedChallenge.captain)) {
+          setChallenger(savedChallenge);
+        }
       }
     } catch { /* ignore */ }
     setHydrated(true);
@@ -450,7 +462,7 @@ export default function Home() {
     const hash = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
     setLockedHash(hash);
     setLockedAt(new Date().toISOString());
-    setTab("Squad");
+    if (challenger) { setTab("League"); setShowVs(true); } else setTab("Squad");
   }
 
   function castVote(choice: "NVDA" | "TSLA") {
@@ -505,6 +517,31 @@ export default function Home() {
           : `Rough day at the office. ${worst} hurt you and the market isn't apologising. Grade ${grade} — fixable, but fix it.`;
     return { grade, headline, advice, best, worst, sectors: sectors.size, volatility };
   }, [picks, captain, quotes, spent, remaining]);
+
+  // ---- VS match: both squads recomputed from current prices ----
+  const challengerPoints = challenger
+    ? challenger.picks.reduce((sum, t) => sum + pointsFor(quotes[t], t === challenger.captain), 0)
+    : null;
+  const myVsPoints = picks.length === SQUAD_SIZE && captain ? squadPoints : null;
+  const vsMargin = challengerPoints !== null && myVsPoints !== null ? myVsPoints - challengerPoints : null;
+  const vsLeader = vsMargin === null ? null : vsMargin > 0 ? "you" : vsMargin < 0 ? "challenger" : "tie";
+  const vsRacePct = (() => {
+    if (challengerPoints === null || myVsPoints === null) return 50;
+    const offset = -Math.min(0, challengerPoints, myVsPoints) + 10;
+    const a = challengerPoints + offset, b = myVsPoints + offset;
+    return Math.round((a / (a + b)) * 100);
+  })();
+  const vsCastText = challenger && challengerPoints !== null
+    ? `VS match on Fantasy Stock League: ${challenger.manager} ${challengerPoints} pts vs ${identity.name} ${myVsPoints ?? "—"} pts (Week 1, live). ${vsLeader === "you" ? "I'm leading." : vsLeader === "challenger" ? "They're leading — rematch?" : vsLeader === "tie" ? "Dead level." : "Accept the challenge:"} ${inviteLink || ""}`.trim()
+    : "";
+  async function copyVsLink() {
+    if (!inviteLink) return;
+    try {
+      await navigator.clipboard.writeText(`Rematch? Beat my Fantasy Stock League squad: ${inviteLink}`);
+      setVsCopied(true); awardBadge("challenger");
+      setTimeout(() => setVsCopied(false), 2000);
+    } catch { /* clipboard unavailable */ }
+  }
 
   const shareText = captain
     ? `My Fantasy Stock League squad (Week 1): ${picks.map((t) => (t === captain ? `${t} (C)` : t)).join(" · ")} — ${squadPoints} pts${yourRank ? `, rank #${yourRank}` : ""}. Draft your 5 and beat me.`
@@ -721,9 +758,107 @@ export default function Home() {
         </section>
       )}
 
-      {tab === "League" && (
+      {tab === "League" && showVs && (
+        <section>
+          <button className="vs-back" onClick={() => setShowVs(false)}>← Back to League</button>
+          <div className="section-title"><h3>VS Match · Week 1</h3><span>{priceSource === "live" ? "Live points" : "Example prices"}</span></div>
+          {!challenger ? (
+            <div className="empty">
+              <Trophy size={44} />
+              <h3>No opponent yet.</h3>
+              <p>Invite someone to a head-to-head: copy your Beat-my-squad link and send it. When they open it, they land straight in this VS match against your squad.</p>
+              {isValid ? (
+                <button className="gold-btn" onClick={copyInvite}>{inviteCopied ? "Challenge link copied ✓" : "Copy Beat-my-squad link"}</button>
+              ) : (
+                <button className="gold-btn" onClick={() => { setShowVs(false); setTab("Draft"); }}>Draft your 5 first</button>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className={`vs-banner ${vsLeader ?? ""}`}>
+                {myVsPoints === null
+                  ? <><b>{challenger.manager} has challenged you.</b><span>Draft your 5 to accept — their squad is scoring {challengerPoints} pts live right now.</span></>
+                  : vsLeader === "tie"
+                    ? <><b>Dead level — {myVsPoints} pts each.</b><span>Next price move breaks the tie. Match ends at Week 1 close.</span></>
+                    : vsLeader === "you"
+                      ? <><b>You're leading by {Math.abs(vsMargin ?? 0)} pts.</b><span>{identity.name} {myVsPoints} — {challengerPoints} {challenger.manager}. Match ends at Week 1 close, no winner yet.</span></>
+                      : <><b>{challenger.manager} is leading by {Math.abs(vsMargin ?? 0)} pts.</b><span>{challenger.manager} {challengerPoints} — {myVsPoints} {identity.name}. Match ends at Week 1 close, no winner yet.</span></>}
+              </div>
+              <div className="vs-heads">
+                <div className={`vs-head ${vsLeader === "challenger" ? "leading" : ""}`}>
+                  <div className="face">{challenger.manager.replace("@", "").slice(0, 2).toUpperCase()}</div>
+                  <div className="vs-name">{challenger.manager}</div>
+                  <div className="vs-pts">{challengerPoints} <span>PTS</span></div>
+                  {vsLeader === "challenger" && <span className="leading-tag">LEADING</span>}
+                </div>
+                <div className="vs-badge big">VS</div>
+                <div className={`vs-head ${vsLeader === "you" ? "leading" : ""}`}>
+                  <div className="face">{identity.avatar ? <img src={identity.avatar} alt="" /> : identity.name.replace("@", "").slice(0, 2).toUpperCase()}</div>
+                  <div className="vs-name">{identity.name} (you)</div>
+                  <div className="vs-pts">{myVsPoints ?? "—"} <span>PTS</span></div>
+                  {vsLeader === "you" && <span className="leading-tag">LEADING</span>}
+                  {vsLeader === "tie" && <span className="leading-tag tie">TIED</span>}
+                </div>
+              </div>
+              {myVsPoints !== null && (
+                <div className="vs-race" aria-label="Points race">
+                  <i style={{ width: `${vsRacePct}%` }} /><em style={{ width: `${100 - vsRacePct}%` }} />
+                </div>
+              )}
+              <div className="vs-columns">
+                <div className="vs-col">
+                  <h4>{challenger.manager}'s squad</h4>
+                  {challenger.picks.map((t) => (
+                    <div key={t} className={`vs-row ${t === challenger.captain ? "captain" : ""}`}>
+                      <span className="vs-ticker">{t}{t === challenger.captain && <span className="cap-tag inline">C 2X</span>}</span>
+                      <span className={quotes[t].changePct >= 0 ? "up" : "down"}>{fmtPct(quotes[t].changePct)}</span>
+                      <b>{pointsFor(quotes[t], t === challenger.captain)} pts</b>
+                    </div>
+                  ))}
+                </div>
+                <div className="vs-col">
+                  <h4>Your squad</h4>
+                  {myVsPoints === null ? (
+                    <div className="vs-empty">
+                      <p>No squad yet. Draft 5 stocks, pick a captain, lock it — then this match goes live.</p>
+                      <button className="gold-btn" onClick={() => { setShowVs(false); setTab("Draft"); }}>Draft your 5 to accept the challenge</button>
+                    </div>
+                  ) : picks.map((t) => (
+                    <div key={t} className={`vs-row ${t === captain ? "captain" : ""}`}>
+                      <span className="vs-ticker">{t}{t === captain && <span className="cap-tag inline">C 2X</span>}</span>
+                      <span className={quotes[t].changePct >= 0 ? "up" : "down"}>{fmtPct(quotes[t].changePct)}</span>
+                      <b>{pointsFor(quotes[t], t === captain)} pts</b>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <p className="fineprint">Both totals are recomputed live from current {priceSource === "live" ? "live" : "example"} prices — points = % move × 10, captain doubled. The link's original points aren't trusted. Leader is shown, not a final winner, until Week 1 closes. Points only, no prizes.</p>
+              {isValid && (
+                <div className="action-stack">
+                  <a className="cast-btn" href={`https://warpcast.com/~/compose?text=${encodeURIComponent(vsCastText)}`} target="_blank" rel="noreferrer">Cast this VS match on Farcaster</a>
+                  <button className="copy-btn" onClick={copyVsLink}>{vsCopied ? "Rematch link copied ✓" : "Copy rematch / challenge-back link"}</button>
+                  <button className="copy-btn" onClick={() => { localStorage.removeItem("fsl-challenge"); setChallenger(null); setShowVs(false); }}>End this match</button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {tab === "League" && !showVs && (
         <section>
           <div className="section-title"><h3>Weekly League · Week 1</h3><span>Resets Monday</span></div>
+          <button className="vs-entry" onClick={() => setShowVs(true)}>
+            <span className="vs-badge">VS</span>
+            <span className="vs-entry-text">
+              <b>{challenger ? `VS Match vs ${challenger.manager}` : "VS Match — invite someone"}</b>
+              <small>{challenger
+                ? (myVsPoints !== null ? `Live: you ${myVsPoints} — ${challengerPoints} them. Tap to view the match.` : `${challenger.manager} is waiting. Draft your 5 to accept.`)
+                : "Head-to-head against a friend. Copy your challenge link and they land in the match."}</small>
+            </span>
+            <span className="vs-entry-arrow">→</span>
+          </button>
+
           <div className="podium">
             {[league[1], league[0], league[2]].map((row, i) =>
               row ? (
@@ -884,6 +1019,7 @@ export default function Home() {
               <a className="cast-btn" href={castUrl} target="_blank" rel="noreferrer">Cast on Farcaster</a>
               <button className="copy-btn" onClick={downloadSquadPng}>Download / share squad card PNG</button>
               <button className="copy-btn" onClick={copyInvite}>{inviteCopied ? "Challenge link copied ✓" : "Copy Beat-my-squad link"}</button>
+              <button className="copy-btn" onClick={() => { setTab("League"); setShowVs(true); }}>{challenger ? `View VS match vs ${challenger.manager}` : "Open VS match / invite someone"}</button>
               <button
                 className="copy-btn"
                 onClick={async () => {
