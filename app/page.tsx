@@ -46,6 +46,20 @@ const DEMO_LEAGUE = [
   { name: "@hodlerjoe", captain: "AAPL", points: 30 },
 ];
 
+type Identity = { name: string; fid: number | null; avatar: string | null; source: "farcaster" | "guest" };
+type BackendRow = { id: string; manager: string; fid: number | null; avatar: string | null; picks: string[]; captain: string; points: number };
+type PrivateLeague = { code: string; name: string; members: number };
+type Challenger = { manager: string; picks: string[]; captain: string; points: number | null };
+
+const BADGES: { id: string; label: string; hint: string }[] = [
+  { id: "first-draft", label: "First Draft", hint: "Draft a full squad of 5" },
+  { id: "captain-master", label: "Captain Master", hint: "Captain finishes green" },
+  { id: "meme-voter", label: "Meme Voter", hint: "Vote in Meme Battle" },
+  { id: "league-creator", label: "League Creator", hint: "Create a private league" },
+  { id: "challenger", label: "Challenger", hint: "Share a Beat-my-squad link" },
+  { id: "streak-3", label: "3-Day Streak", hint: "Check in 3 days running" },
+];
+
 const pointsFor = (q: Quote, isCaptain: boolean) => Math.round(q.changePct * 10) * (isCaptain ? 2 : 1);
 const fmtPct = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
 const fmtPrice = (v: number) => `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -122,6 +136,21 @@ export default function Home() {
   const [vote, setVote] = useState<"NVDA" | "TSLA" | null>(null);
   const [copied, setCopied] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [identity, setIdentity] = useState<Identity>({ name: "Guest manager", fid: null, avatar: null, source: "guest" });
+  const [managerId, setManagerId] = useState<string>("");
+  const [backendRows, setBackendRows] = useState<BackendRow[]>([]);
+  const [persistence, setPersistence] = useState<string>("demo-memory");
+  const [challenger, setChallenger] = useState<Challenger | null>(null);
+  const [myLeagues, setMyLeagues] = useState<PrivateLeague[]>([]);
+  const [activeLeague, setActiveLeague] = useState<PrivateLeague | null>(null);
+  const [leagueRows, setLeagueRows] = useState<BackendRow[]>([]);
+  const [leagueName, setLeagueName] = useState("");
+  const [joinCode, setJoinCode] = useState("");
+  const [leagueMsg, setLeagueMsg] = useState<string | null>(null);
+  const [streak, setStreak] = useState(0);
+  const [badges, setBadges] = useState<string[]>([]);
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const [badgeClaimed, setBadgeClaimed] = useState(false);
 
   useEffect(() => {
     try {
@@ -135,7 +164,78 @@ export default function Home() {
       const v = localStorage.getItem("fsl-vote");
       if (v === "NVDA" || v === "TSLA") setVote(v);
     } catch { /* fresh start */ }
+    // Manager identity: guest fallback, upgraded by Farcaster SDK below.
+    let mid = localStorage.getItem("fsl-manager-id");
+    if (!mid) {
+      mid = `guest-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+      localStorage.setItem("fsl-manager-id", mid);
+    }
+    setManagerId(mid);
+    const savedName = localStorage.getItem("fsl-manager-name");
+    if (savedName) setIdentity((prev) => ({ ...prev, name: savedName }));
+    try {
+      const leagues = JSON.parse(localStorage.getItem("fsl-my-leagues") || "[]");
+      if (Array.isArray(leagues)) setMyLeagues(leagues);
+    } catch { /* ignore */ }
+    // Daily check-in streak + badges.
+    try {
+      const prof = JSON.parse(localStorage.getItem("fsl-profile") || "{}");
+      const today = new Date().toDateString();
+      const yesterday = new Date(Date.now() - 86400000).toDateString();
+      let nextStreak = prof.streak ?? 0;
+      if (prof.lastCheckIn !== today) {
+        nextStreak = prof.lastCheckIn === yesterday ? nextStreak + 1 : 1;
+      }
+      const nextBadges: string[] = Array.isArray(prof.badges) ? prof.badges : [];
+      if (nextStreak >= 3 && !nextBadges.includes("streak-3")) nextBadges.push("streak-3");
+      setStreak(nextStreak);
+      setBadges(nextBadges);
+      localStorage.setItem("fsl-profile", JSON.stringify({ lastCheckIn: today, streak: nextStreak, badges: nextBadges }));
+    } catch { /* ignore */ }
+    // Invite/challenge link params.
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const cPicks = (params.get("challenge") || "").split(",").filter((t) => BY_TICKER[t]);
+      const cCaptain = params.get("captain") || "";
+      if (cPicks.length === SQUAD_SIZE && cPicks.includes(cCaptain)) {
+        setChallenger({
+          manager: (params.get("manager") || "A rival manager").slice(0, 40),
+          picks: cPicks,
+          captain: cCaptain,
+          points: params.get("pts") ? Number(params.get("pts")) : null,
+        });
+      }
+    } catch { /* ignore */ }
     setHydrated(true);
+    // Farcaster Mini App identity when inside Warpcast/Farcaster.
+    import("@farcaster/miniapp-sdk")
+      .then(async ({ sdk }) => {
+        try {
+          const ctx = await Promise.race([
+            sdk.context,
+            new Promise<never>((_, reject) => setTimeout(reject, 2500)),
+          ]);
+          if (ctx?.user?.fid) {
+            setIdentity({
+              name: ctx.user.username ? `@${ctx.user.username}` : ctx.user.displayName || `fid ${ctx.user.fid}`,
+              fid: ctx.user.fid,
+              avatar: ctx.user.pfpUrl ?? null,
+              source: "farcaster",
+            });
+            setManagerId(`fid-${ctx.user.fid}`);
+          }
+          await sdk.actions.ready().catch(() => {});
+        } catch { /* guest mode outside Farcaster */ }
+      })
+      .catch(() => {});
+    // Backend standings.
+    fetch("/api/league")
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data?.standings)) setBackendRows(data.standings);
+        if (data?.persistence) setPersistence(data.persistence);
+      })
+      .catch(() => {});
     fetch("/api/prices")
       .then((r) => r.json())
       .then((data) => {
@@ -158,13 +258,171 @@ export default function Home() {
   const isValid = picks.length === SQUAD_SIZE && spent <= BUDGET && !!captain;
 
   const league = useMemo(() => {
-    const rows = DEMO_LEAGUE.map((r) => ({ ...r, you: false }));
+    // Real squads saved via the backend API, plus clearly-labelled demo rivals.
+    const real = backendRows
+      .filter((r) => r.id !== managerId)
+      .map((r) => ({ name: r.manager, captain: r.captain, points: r.points, you: false, avatar: r.avatar }));
+    const rows: { name: string; captain: string; points: number; you: boolean; avatar?: string | null }[] = [
+      ...DEMO_LEAGUE.map((r) => ({ ...r, you: false, avatar: null })),
+      ...real,
+    ];
     if (picks.length === SQUAD_SIZE && captain) {
-      rows.push({ name: "Your squad", captain, points: squadPoints, you: true });
+      rows.push({ name: identity.name, captain, points: squadPoints, you: true, avatar: identity.avatar });
     }
     return rows.sort((a, b) => b.points - a.points);
-  }, [picks, captain, squadPoints]);
+  }, [picks, captain, squadPoints, backendRows, managerId, identity]);
   const yourRank = league.findIndex((r) => r.you) + 1;
+
+  function awardBadge(id: string) {
+    setBadges((prev) => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev, id];
+      try {
+        const prof = JSON.parse(localStorage.getItem("fsl-profile") || "{}");
+        localStorage.setItem("fsl-profile", JSON.stringify({ ...prof, badges: next, streak }));
+      } catch { /* ignore */ }
+      return next;
+    });
+  }
+
+  // Save squad to backend whenever a full valid squad exists / points move.
+  useEffect(() => {
+    if (!hydrated || !managerId || picks.length !== SQUAD_SIZE || !captain) return;
+    awardBadge("first-draft");
+    if (quotes[captain].changePct > 0) awardBadge("captain-master");
+    const t = setTimeout(() => {
+      fetch("/api/league", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save-squad", id: managerId, manager: identity.name,
+          fid: identity.fid, avatar: identity.avatar,
+          picks, captain, points: squadPoints, hash: lockedHash,
+        }),
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (Array.isArray(data?.standings)) setBackendRows(data.standings);
+          if (data?.persistence) setPersistence(data.persistence);
+        })
+        .catch(() => {});
+    }, 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, managerId, picks.join(","), captain, squadPoints, lockedHash, identity.name]);
+
+  const inviteLink = useMemo(() => {
+    if (typeof window === "undefined" || picks.length !== SQUAD_SIZE || !captain) return "";
+    const params = new URLSearchParams({
+      challenge: picks.join(","), captain,
+      manager: identity.name, pts: String(squadPoints),
+    });
+    return `${window.location.origin}/?${params.toString()}`;
+  }, [picks, captain, identity.name, squadPoints]);
+
+  async function copyInvite() {
+    if (!inviteLink) return;
+    try {
+      await navigator.clipboard.writeText(`Beat my Fantasy Stock League squad: ${inviteLink}`);
+      setInviteCopied(true);
+      awardBadge("challenger");
+      setTimeout(() => setInviteCopied(false), 2000);
+    } catch { /* clipboard unavailable */ }
+  }
+
+  async function leagueAction(action: "create-league" | "join-league") {
+    setLeagueMsg(null);
+    try {
+      const res = await fetch("/api/league", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          action === "create-league"
+            ? { action, name: leagueName, squadId: managerId }
+            : { action, code: joinCode, squadId: managerId }
+        ),
+      });
+      const data = await res.json();
+      if (!res.ok) { setLeagueMsg(data?.error || "Something went wrong."); return; }
+      const leagueInfo: PrivateLeague = data.league;
+      setActiveLeague(leagueInfo);
+      setLeagueRows(Array.isArray(data.standings) ? data.standings : []);
+      if (data.persistence) setPersistence(data.persistence);
+      setMyLeagues((prev) => {
+        const next = [...prev.filter((l) => l.code !== leagueInfo.code), leagueInfo];
+        localStorage.setItem("fsl-my-leagues", JSON.stringify(next));
+        return next;
+      });
+      if (action === "create-league") awardBadge("league-creator");
+      setLeagueMsg(
+        action === "create-league"
+          ? `League created. Share code ${leagueInfo.code} with friends.`
+          : `Joined ${leagueInfo.name}. You're in.`
+      );
+    } catch {
+      setLeagueMsg("Could not reach the league server. Try again.");
+    }
+  }
+
+  async function viewLeague(code: string) {
+    try {
+      const res = await fetch(`/api/league?code=${encodeURIComponent(code)}`);
+      const data = await res.json();
+      if (!res.ok) { setLeagueMsg(data?.error || "League not found."); return; }
+      setActiveLeague(data.league);
+      setLeagueRows(Array.isArray(data.standings) ? data.standings : []);
+    } catch {
+      setLeagueMsg("Could not reach the league server.");
+    }
+  }
+
+  function downloadSquadPng() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200; canvas.height = 630;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const grad = ctx.createLinearGradient(0, 0, 1200, 630);
+    grad.addColorStop(0, "#0d5c36"); grad.addColorStop(0.6, "#052e1b"); grad.addColorStop(1, "#031a0e");
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, 1200, 630);
+    ctx.strokeStyle = "#e8b84b"; ctx.lineWidth = 6; ctx.strokeRect(24, 24, 1152, 582);
+    ctx.fillStyle = "#f3d27a"; ctx.font = "900 34px Georgia, serif";
+    ctx.fillText("FANTASY STOCK LEAGUE · WEEK 1", 64, 96);
+    ctx.fillStyle = "#ffffff"; ctx.font = "900 64px Georgia, serif";
+    ctx.fillText(`${identity.name} — ${squadPoints} pts`, 64, 180);
+    ctx.font = "700 30px sans-serif"; ctx.fillStyle = "#cfe8d6";
+    ctx.fillText(yourRank ? `Rank #${yourRank} · Captain scores double · Beat my squad` : "Captain scores double · Beat my squad", 64, 232);
+    picks.forEach((t, i) => {
+      const x = 64 + i * 218, y = 300;
+      ctx.fillStyle = t === captain ? "#e8b84b" : "rgba(255,255,255,0.10)";
+      ctx.beginPath(); ctx.roundRect(x, y, 196, 190, 24); ctx.fill();
+      ctx.fillStyle = t === captain ? "#2a1c02" : "#ffffff";
+      ctx.font = "900 44px sans-serif"; ctx.fillText(t, x + 24, y + 72);
+      ctx.font = "800 30px sans-serif";
+      ctx.fillText(`${pointsFor(quotes[t], t === captain)} pts`, x + 24, y + 122);
+      if (t === captain) { ctx.font = "900 24px sans-serif"; ctx.fillText("CAPTAIN 2X", x + 24, y + 162); }
+    });
+    ctx.fillStyle = "#a7c9b2"; ctx.font = "700 24px sans-serif";
+    ctx.fillText("Points only · fantasy-stock-league-olive.vercel.app", 64, 566);
+    const finish = (blob: Blob | null) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "fantasy-stock-league-squad.png"; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    };
+    if (navigator.share && navigator.canShare) {
+      canvas.toBlob(async (blob) => {
+        if (!blob) return;
+        const file = new File([blob], "fantasy-stock-league-squad.png", { type: "image/png" });
+        if (navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file], text: shareText }); awardBadge("challenger"); return; } catch { /* fall back to download */ }
+        }
+        finish(blob);
+      }, "image/png");
+    } else {
+      canvas.toBlob(finish, "image/png");
+    }
+  }
 
   function togglePick(ticker: string) {
     setMessage(null);
@@ -199,6 +457,7 @@ export default function Home() {
     if (vote) return;
     setVote(choice);
     localStorage.setItem("fsl-vote", choice);
+    awardBadge("meme-voter");
   }
   // Demo base votes + the user's real vote.
   const nvdaVotes = 42 + (vote === "NVDA" ? 1 : 0);
@@ -250,7 +509,8 @@ export default function Home() {
   const shareText = captain
     ? `My Fantasy Stock League squad (Week 1): ${picks.map((t) => (t === captain ? `${t} (C)` : t)).join(" · ")} — ${squadPoints} pts${yourRank ? `, rank #${yourRank}` : ""}. Draft your 5 and beat me.`
     : "Draft your starting 5 on Fantasy Stock League — captain scores double. Beat my squad.";
-  const castUrl = `https://warpcast.com/~/compose?text=${encodeURIComponent(shareText)}`;
+  const castText = inviteLink ? `${shareText} ${inviteLink}` : shareText;
+  const castUrl = `https://warpcast.com/~/compose?text=${encodeURIComponent(castText)}`;
 
   const formationRows = useMemo(() => {
     const others = picks.filter((t) => t !== captain);
@@ -277,9 +537,46 @@ export default function Home() {
         </div>
         <div className="week-pill"><b>Week 1</b><span>SEASON 1</span></div>
       </header>
+      <div className="identity-bar">
+        {identity.avatar
+          ? <img className="identity-avatar" src={identity.avatar} alt="" />
+          : <span className="identity-avatar fallback">{identity.name.replace("@", "").slice(0, 2).toUpperCase()}</span>}
+        <span className="identity-name">{identity.name}</span>
+        <span className="identity-source">{identity.source === "farcaster" ? "Farcaster manager" : "Guest manager"}</span>
+        <span className="streak-chip">{streak} day streak</span>
+        {identity.source === "guest" && (
+          <input
+            className="identity-input"
+            placeholder="Manager name"
+            defaultValue={identity.name === "Guest manager" ? "" : identity.name}
+            maxLength={40}
+            onBlur={(e) => {
+              const name = e.target.value.trim();
+              if (name) {
+                setIdentity((prev) => ({ ...prev, name }));
+                localStorage.setItem("fsl-manager-name", name);
+              }
+            }}
+          />
+        )}
+      </div>
 
       {tab === "Draft" && (
         <section>
+          {challenger && (
+            <div className="challenge-banner">
+              <div className="kicker">Challenge accepted?</div>
+              <h3>{challenger.manager} dares you to beat this squad{challenger.points !== null ? ` — ${challenger.points} pts` : ""}</h3>
+              <div className="share-chips">
+                {challenger.picks.map((t) => (
+                  <span key={t} className={`share-chip ${t === challenger.captain ? "" : "plain"}`}>
+                    {t}{t === challenger.captain ? " (C)" : ""} · {pointsFor(quotes[t], t === challenger.captain)} pts
+                  </span>
+                ))}
+              </div>
+              <p>Draft your own 5 below. Higher points wins the grudge match.</p>
+            </div>
+          )}
           <div className="hero">
             <div className="kicker">Draft room · Week 1</div>
             <h2>Draft your <em>starting 5.</em></h2>
@@ -398,7 +695,27 @@ export default function Home() {
                   {isValid ? "Lock my squad" : "Finish your draft to lock"}
                 </button>
               )}
-              <p className="fineprint">Points = % price move × 10 per stock, captain doubled. Squad saved on this device.</p>
+              {isValid && (
+                <div className="action-stack">
+                  <button className="gold-btn wide" onClick={copyInvite}>
+                    {inviteCopied ? "Challenge link copied ✓" : "Copy Beat-my-squad link"}
+                  </button>
+                  <button className="copy-btn" onClick={downloadSquadPng}>Download / share squad card PNG</button>
+                </div>
+              )}
+              {lockedHash && yourRank === 1 && (
+                <div className="winner-badge">
+                  <Trophy size={34} />
+                  <div>
+                    <b>Weekly winner badge ready to claim</b>
+                    <p>Your lock hash is set for Base Sepolia. The badge contract is in the repo but not deployed yet — claiming needs the project wallet to deploy it. No transaction has been sent.</p>
+                    <button className="copy-btn" onClick={() => setBadgeClaimed(true)}>
+                      {badgeClaimed ? "Claim queued — awaiting contract deploy" : "Claim winner badge"}
+                    </button>
+                  </div>
+                </div>
+              )}
+              <p className="fineprint">Points = % price move × 10 per stock, captain doubled. Squad saved on this device and to the league server ({persistence === "postgres" ? "persistent database" : "demo persistence — resets until a database is connected"}).</p>
             </>
           )}
         </section>
@@ -411,7 +728,7 @@ export default function Home() {
             {[league[1], league[0], league[2]].map((row, i) =>
               row ? (
                 <div key={row.name} className={`place ${i === 1 ? "first" : i === 2 ? "third" : ""} ${row.you ? "you" : ""}`}>
-                  <div className="face">{row.you ? "YOU" : row.name.replace("@", "").slice(0, 2).toUpperCase()}</div>
+                  <div className="face">{row.avatar ? <img src={row.avatar} alt="" /> : row.you ? "YOU" : row.name.replace("@", "").slice(0, 2).toUpperCase()}</div>
                   <div className="pname">{row.name}</div>
                   <div className="ppts">{row.points} PTS</div>
                   <div className="block">{i === 1 ? "1" : i === 0 ? "2" : "3"}</div>
@@ -434,6 +751,46 @@ export default function Home() {
           {yourRank === 0 && (
             <p className="fineprint">Draft a full squad of 5 with a captain and your real points join this table.</p>
           )}
+
+          <div className="private-leagues">
+            <h3>Private leagues</h3>
+            <p className="sub">Create a league, share the 6-letter code, friends join with their locked squads.</p>
+            <div className="league-form">
+              <input value={leagueName} onChange={(e) => setLeagueName(e.target.value)} placeholder="League name e.g. Lagos Gaffer" maxLength={40} />
+              <button className="gold-btn" onClick={() => leagueAction("create-league")}>Create</button>
+            </div>
+            <div className="league-form">
+              <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} placeholder="Join code" maxLength={6} />
+              <button className="copy-btn inline" onClick={() => leagueAction("join-league")}>Join</button>
+            </div>
+            {leagueMsg && <p className="league-msg">{leagueMsg}</p>}
+            {myLeagues.length > 0 && (
+              <div className="my-leagues">
+                {myLeagues.map((l) => (
+                  <button key={l.code} className={`league-chip ${activeLeague?.code === l.code ? "on" : ""}`} onClick={() => viewLeague(l.code)}>
+                    {l.name} · {l.code}
+                  </button>
+                ))}
+              </div>
+            )}
+            {activeLeague && (
+              <div className="board mini">
+                <div className="board-row head"><div className="who"><b>{activeLeague.name}</b><small>Code {activeLeague.code} · {activeLeague.members} manager{activeLeague.members === 1 ? "" : "s"}</small></div></div>
+                {leagueRows.length === 0
+                  ? <div className="board-row"><div className="who"><small>No squads yet — share the code.</small></div></div>
+                  : leagueRows.map((row, i) => (
+                      <div key={row.id} className={`board-row ${row.id === managerId ? "you" : ""}`}>
+                        <div className="rank">{i + 1}</div>
+                        <div className="who"><b>{row.manager}{row.id === managerId && <span className="you-tag">YOU</span>}</b><small>Captain: {row.captain} · {row.picks.join(" · ")}</small></div>
+                        <div className="bpts">{row.points}</div>
+                      </div>
+                    ))}
+              </div>
+            )}
+            <p className="fineprint">{persistence === "postgres"
+              ? "Squads and leagues are saved in a persistent database."
+              : "Demo persistence: squads/leagues are saved on the server but reset on redeploy until a database is connected (one DATABASE_URL env var). Demo rivals are labelled; real saved squads appear above."}</p>
+          </div>
 
           <div className="battle">
             <h3>Meme Battle VS</h3>
@@ -505,7 +862,28 @@ export default function Home() {
                   ))}
                 </div>
               </div>
+              <div className="profile-card">
+                <div className="profile-head">
+                  {identity.avatar
+                    ? <img className="identity-avatar" src={identity.avatar} alt="" />
+                    : <span className="identity-avatar fallback">{identity.name.replace("@", "").slice(0, 2).toUpperCase()}</span>}
+                  <div>
+                    <b>{identity.name}</b>
+                    <small>{identity.source === "farcaster" ? `Farcaster fid ${identity.fid}` : "Guest manager"} · {streak} day check-in streak · {badges.length}/{BADGES.length} badges</small>
+                  </div>
+                </div>
+                <div className="badge-grid">
+                  {BADGES.map((b) => (
+                    <div key={b.id} className={`badge-item ${badges.includes(b.id) ? "earned" : ""}`}>
+                      <b>{badges.includes(b.id) ? "★ " : ""}{b.label}</b>
+                      <small>{b.hint}</small>
+                    </div>
+                  ))}
+                </div>
+              </div>
               <a className="cast-btn" href={castUrl} target="_blank" rel="noreferrer">Cast on Farcaster</a>
+              <button className="copy-btn" onClick={downloadSquadPng}>Download / share squad card PNG</button>
+              <button className="copy-btn" onClick={copyInvite}>{inviteCopied ? "Challenge link copied ✓" : "Copy Beat-my-squad link"}</button>
               <button
                 className="copy-btn"
                 onClick={async () => {
