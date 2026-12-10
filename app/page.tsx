@@ -1,0 +1,546 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+
+type Tab = "Draft" | "Squad" | "League" | "Coach";
+type Quote = { price: number; changePct: number; spark: number[] };
+type Stock = { ticker: string; name: string; sector: string; cost: number };
+
+const STOCKS: Stock[] = [
+  { ticker: "NVDA", name: "NVIDIA", sector: "AI chips", cost: 28 },
+  { ticker: "COIN", name: "Coinbase", sector: "Crypto exchange", cost: 24 },
+  { ticker: "TSLA", name: "Tesla", sector: "EVs", cost: 20 },
+  { ticker: "AAPL", name: "Apple", sector: "Consumer tech", cost: 16 },
+  { ticker: "HOOD", name: "Robinhood", sector: "Fintech", cost: 12 },
+  { ticker: "MSFT", name: "Microsoft", sector: "Software & AI", cost: 22 },
+  { ticker: "AMZN", name: "Amazon", sector: "E-commerce & cloud", cost: 19 },
+  { ticker: "META", name: "Meta", sector: "Social & ads", cost: 21 },
+  { ticker: "GOOGL", name: "Alphabet", sector: "Search & AI", cost: 15 },
+  { ticker: "NFLX", name: "Netflix", sector: "Streaming", cost: 18 },
+];
+const BY_TICKER = Object.fromEntries(STOCKS.map((s) => [s.ticker, s]));
+const BUDGET = 100;
+const SQUAD_SIZE = 5;
+
+// Shown only until/unless the live quote API answers; always labelled example.
+const EXAMPLE_QUOTES: Record<string, Quote> = {
+  NVDA: { price: 132.45, changePct: 2.1, spark: [124, 126, 125, 128, 130, 129, 132.45] },
+  COIN: { price: 224.18, changePct: -0.8, spark: [232, 230, 228, 229, 226, 225, 224.18] },
+  TSLA: { price: 215.6, changePct: 1.4, spark: [206, 208, 210, 209, 212, 214, 215.6] },
+  AAPL: { price: 189.32, changePct: 0.6, spark: [185, 186, 185.5, 187, 188, 188.4, 189.32] },
+  HOOD: { price: 18.72, changePct: -1.2, spark: [19.6, 19.4, 19.2, 19.3, 19.0, 18.9, 18.72] },
+  MSFT: { price: 428.1, changePct: 0.9, spark: [418, 420, 422, 421, 424, 426, 428.1] },
+  AMZN: { price: 197.4, changePct: 1.1, spark: [191, 193, 192, 194, 195, 196, 197.4] },
+  META: { price: 512.3, changePct: -0.4, spark: [520, 518, 516, 517, 514, 513, 512.3] },
+  GOOGL: { price: 164.8, changePct: 0.3, spark: [162, 163, 162.5, 163.4, 164, 164.2, 164.8] },
+  NFLX: { price: 762.5, changePct: 1.8, spark: [738, 744, 742, 750, 755, 758, 762.5] },
+};
+
+// Demo league rivals — clearly labelled demo in the UI. The user's own row is real.
+const DEMO_LEAGUE = [
+  { name: "@lexdrafts", captain: "NVDA", points: 86 },
+  { name: "@stonkcoach", captain: "COIN", points: 74 },
+  { name: "@bullrun", captain: "TSLA", points: 63 },
+  { name: "@capitan_crypto", captain: "HOOD", points: 51 },
+  { name: "@quantqueen", captain: "MSFT", points: 42 },
+  { name: "@hodlerjoe", captain: "AAPL", points: 30 },
+];
+
+const pointsFor = (q: Quote, isCaptain: boolean) => Math.round(q.changePct * 10) * (isCaptain ? 2 : 1);
+const fmtPct = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
+const fmtPrice = (v: number) => `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+function Sparkline({ data, up }: { data: number[]; up: boolean }) {
+  const w = 120, h = 34, pad = 3;
+  const min = Math.min(...data), max = Math.max(...data), range = max - min || 1;
+  const pts = data.map((v, i) => `${pad + (i * (w - pad * 2)) / (data.length - 1)},${h - pad - ((v - min) / range) * (h - pad * 2)}`).join(" ");
+  const color = up ? "#3ddc84" : "#ff6b6b";
+  return (
+    <svg className="spark" width="100%" height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
+      <polyline points={pts} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Trophy({ size = 30 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="tg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff0bc" /><stop offset=".55" stopColor="#e8b84b" /><stop offset="1" stopColor="#a5761a" />
+        </linearGradient>
+      </defs>
+      <path d="M18 8h28v6c0 11-6 19-13 21v7h7v6H24v-6h7v-7C24 33 18 25 18 14V8z" fill="url(#tg)" />
+      <path d="M18 13C11 13 7 17 7 22c0 7 6 12 14 13l-1-6c-4-1-7-4-7-7 0-3 2-4 5-4zM46 13c7 0 11 4 11 9 0 7-6 12-14 13l1-6c4-1 7-4 7-7 0-3-2-4-5-4z" fill="url(#tg)" />
+      <polyline points="25,29 30,23 34,26 39,18" fill="none" stroke="#052e1b" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="20" y="52" width="24" height="5" rx="2" fill="url(#tg)" />
+    </svg>
+  );
+}
+
+function CoachMascot() {
+  return (
+    <svg width="78" height="78" viewBox="0 0 100 100" aria-hidden="true">
+      <ellipse cx="50" cy="88" rx="30" ry="7" fill="rgba(0,0,0,.4)" />
+      <path d="M22 78c2-16 13-24 28-24s26 8 28 24z" fill="#0d5c36" stroke="#e8b84b" strokeWidth="2.5" />
+      <circle cx="50" cy="42" r="24" fill="#f7ead2" stroke="#e8b84b" strokeWidth="2.5" />
+      <path d="M25 38a25 25 0 0 1 50 0z" fill="#0a4d2e" stroke="#e8b84b" strokeWidth="2.5" />
+      <rect x="20" y="36" width="60" height="7" rx="3.5" fill="#073d24" stroke="#e8b84b" strokeWidth="2" />
+      <text x="50" y="33" textAnchor="middle" fontFamily="Georgia,serif" fontSize="13" fontWeight="bold" fill="#f3d27a">FSL</text>
+      <circle cx="41" cy="47" r="3.2" fill="#17301f" /><circle cx="59" cy="47" r="3.2" fill="#17301f" />
+      <path d="M42 57q8 6 16 0" fill="none" stroke="#17301f" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="33" cy="54" r="4" fill="#f2b8a0" opacity=".8" /><circle cx="67" cy="54" r="4" fill="#f2b8a0" opacity=".8" />
+      <path d="M38 78l12-9 12 9" fill="none" stroke="#f3d27a" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+const TAB_ICONS: Record<Tab, JSX.Element> = {
+  Draft: (
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="M8 15l3-4 2.5 2.5L16 9" /></svg>
+  ),
+  Squad: (
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="8" r="3.6" /><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" /></svg>
+  ),
+  League: (
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z" /><path d="M7 6H4a3 3 0 0 0 3.4 3M17 6h3a3 3 0 0 1-3.4 3M12 14v3M8.5 20h7M10 17h4v3h-4z" /></svg>
+  ),
+  Coach: (
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12z" /><path d="M8.5 11h.01M12 11h.01M15.5 11h.01" strokeWidth="3" /></svg>
+  ),
+};
+
+export default function Home() {
+  const [tab, setTab] = useState<Tab>("Draft");
+  const [picks, setPicks] = useState<string[]>([]);
+  const [captain, setCaptain] = useState<string | null>(null);
+  const [lockedHash, setLockedHash] = useState<string | null>(null);
+  const [lockedAt, setLockedAt] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [quotes, setQuotes] = useState<Record<string, Quote>>(EXAMPLE_QUOTES);
+  const [priceSource, setPriceSource] = useState<"live" | "partial" | "example">("example");
+  const [vote, setVote] = useState<"NVDA" | "TSLA" | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("fsl-squad") || "null");
+      if (saved) {
+        setPicks(Array.isArray(saved.picks) ? saved.picks.filter((t: string) => BY_TICKER[t]) : []);
+        setCaptain(saved.captain ?? null);
+        setLockedHash(saved.hash ?? null);
+        setLockedAt(saved.lockedAt ?? null);
+      }
+      const v = localStorage.getItem("fsl-vote");
+      if (v === "NVDA" || v === "TSLA") setVote(v);
+    } catch { /* fresh start */ }
+    setHydrated(true);
+    fetch("/api/prices")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.quotes) {
+          setQuotes(data.quotes);
+          setPriceSource(data.source === "live" ? "live" : data.source === "partial" ? "partial" : "example");
+        }
+      })
+      .catch(() => setPriceSource("example"));
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    localStorage.setItem("fsl-squad", JSON.stringify({ picks, captain, hash: lockedHash, lockedAt }));
+  }, [picks, captain, lockedHash, lockedAt, hydrated]);
+
+  const spent = picks.reduce((sum, t) => sum + BY_TICKER[t].cost, 0);
+  const remaining = BUDGET - spent;
+  const squadPoints = picks.reduce((sum, t) => sum + pointsFor(quotes[t], t === captain), 0);
+  const isValid = picks.length === SQUAD_SIZE && spent <= BUDGET && !!captain;
+
+  const league = useMemo(() => {
+    const rows = DEMO_LEAGUE.map((r) => ({ ...r, you: false }));
+    if (picks.length === SQUAD_SIZE && captain) {
+      rows.push({ name: "Your squad", captain, points: squadPoints, you: true });
+    }
+    return rows.sort((a, b) => b.points - a.points);
+  }, [picks, captain, squadPoints]);
+  const yourRank = league.findIndex((r) => r.you) + 1;
+
+  function togglePick(ticker: string) {
+    setMessage(null);
+    if (picks.includes(ticker)) {
+      setPicks(picks.filter((t) => t !== ticker));
+      if (captain === ticker) setCaptain(null);
+      setLockedHash(null); setLockedAt(null);
+      return;
+    }
+    if (picks.length >= SQUAD_SIZE) { setMessage(`Squad is full — remove a stock before adding ${ticker}.`); return; }
+    if (BY_TICKER[ticker].cost > remaining) {
+      setMessage(`${ticker} costs ${BY_TICKER[ticker].cost} pts but you only have ${remaining} left. Swap a pricier pick out.`);
+      return;
+    }
+    const next = [...picks, ticker];
+    setPicks(next);
+    if (!captain) setCaptain(ticker);
+    setLockedHash(null); setLockedAt(null);
+  }
+
+  async function lockSquad() {
+    if (!isValid) return;
+    const payload = JSON.stringify({ week: 1, picks: [...picks].sort(), captain, budget: spent });
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+    const hash = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    setLockedHash(hash);
+    setLockedAt(new Date().toISOString());
+    setTab("Squad");
+  }
+
+  function castVote(choice: "NVDA" | "TSLA") {
+    if (vote) return;
+    setVote(choice);
+    localStorage.setItem("fsl-vote", choice);
+  }
+  // Demo base votes + the user's real vote.
+  const nvdaVotes = 42 + (vote === "NVDA" ? 1 : 0);
+  const tslaVotes = 38 + (vote === "TSLA" ? 1 : 0);
+  const nvdaPct = Math.round((nvdaVotes / (nvdaVotes + tslaVotes)) * 100);
+
+  // ---- AI Coach: rule-based, computed from the actual squad ----
+  const coach = useMemo(() => {
+    if (picks.length === 0) return null;
+    const sorted = [...picks].sort((a, b) => quotes[b].changePct - quotes[a].changePct);
+    const best = sorted[0], worst = sorted[sorted.length - 1];
+    const sectors = new Set(picks.map((t) => BY_TICKER[t].sector));
+    const avgMove = picks.reduce((s, t) => s + quotes[t].changePct, 0) / picks.length;
+    const volatility = picks.reduce((s, t) => s + Math.abs(quotes[t].changePct), 0) / picks.length;
+    let score = 50 + avgMove * 14 + (spent / BUDGET) * 18 + sectors.size * 4 - Math.max(0, volatility - 1.6) * 8;
+    if (captain === best) score += 10;
+    if (captain && quotes[captain].changePct < 0) score -= 14;
+    const grade = score >= 92 ? "A" : score >= 82 ? "A-" : score >= 72 ? "B+" : score >= 62 ? "B" : score >= 52 ? "C+" : score >= 42 ? "C" : "D";
+    const advice: string[] = [];
+    if (captain) {
+      advice.push(
+        captain === best
+          ? `${captain} as captain is doing the heavy lifting — ${fmtPct(quotes[captain].changePct)} doubled is exactly how you win a week. Keep the armband there.`
+          : `Captain check: ${captain} moved ${fmtPct(quotes[captain].changePct)} while ${best} did ${fmtPct(quotes[best].changePct)}. The armband on ${best} would have banked ${pointsFor(quotes[best], false) - pointsFor(quotes[captain], false)} more points.`
+      );
+    }
+    advice.push(
+      quotes[worst].changePct < 0
+        ? `${worst} is dragging you down at ${fmtPct(quotes[worst].changePct)}. One more red day and I'd swap it for a steadier ${BY_TICKER[worst].sector === "Software & AI" ? "name" : "pick like MSFT"} next draft.`
+        : `No passengers today — even your weakest pick, ${worst}, is green at ${fmtPct(quotes[worst].changePct)}. That's a balanced squad.`
+    );
+    advice.push(
+      remaining > 8
+        ? `You left ${remaining} budget points unspent. That's a player sitting on the bench — spend closer to 100 next week.`
+        : `Budget use is sharp: ${spent}/100 spent across ${sectors.size} sectors. ${sectors.size >= 4 ? "Proper diversification." : "A bit concentrated, but conviction wins leagues."}`
+    );
+    if (picks.includes("COIN") && picks.includes("HOOD")) {
+      advice.push("COIN + HOOD together? You don't fear volatility, you collect it. Fun to watch, dangerous on a red crypto day.");
+    }
+    const headline =
+      picks.length < SQUAD_SIZE
+        ? `You've drafted ${picks.length} of 5. Finish the squad and I'll give you the full verdict — right now ${best} is your star signing.`
+        : avgMove >= 0
+          ? `Your squad is ${avgMove >= 1 ? "flying" : "balanced"} — ${best} is carrying you and the captain call ${captain === best ? "is spot on" : "needs a rethink"}. Grade ${grade}, and here's why.`
+          : `Rough day at the office. ${worst} hurt you and the market isn't apologising. Grade ${grade} — fixable, but fix it.`;
+    return { grade, headline, advice, best, worst, sectors: sectors.size, volatility };
+  }, [picks, captain, quotes, spent, remaining]);
+
+  const shareText = captain
+    ? `My Fantasy Stock League squad (Week 1): ${picks.map((t) => (t === captain ? `${t} (C)` : t)).join(" · ")} — ${squadPoints} pts${yourRank ? `, rank #${yourRank}` : ""}. Draft your 5 and beat me.`
+    : "Draft your starting 5 on Fantasy Stock League — captain scores double. Beat my squad.";
+  const castUrl = `https://warpcast.com/~/compose?text=${encodeURIComponent(shareText)}`;
+
+  const formationRows = useMemo(() => {
+    const others = picks.filter((t) => t !== captain);
+    return { captain, mid: others.slice(0, 2), back: others.slice(2, 4) };
+  }, [picks, captain]);
+
+  const validation = message
+    ? message
+    : picks.length < SQUAD_SIZE
+      ? `Pick ${SQUAD_SIZE - picks.length} more stock${SQUAD_SIZE - picks.length === 1 ? "" : "s"} — ${remaining} budget points left. Tap a card to draft it, tap C to make it captain.`
+      : !captain
+        ? "Squad of 5 picked. Now choose your captain — they score double."
+        : lockedHash
+          ? "Squad locked for Week 1. Good luck, gaffer."
+          : `Squad complete: ${spent}/100 spent, ${captain} captains at 2x. Lock it in.`;
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div className="crest"><Trophy /></div>
+        <div className="wordmark">
+          <h1>Fantasy Stock League</h1>
+          <p>Draft stocks like footballers · Captain scores double</p>
+        </div>
+        <div className="week-pill"><b>Week 1</b><span>SEASON 1</span></div>
+      </header>
+
+      {tab === "Draft" && (
+        <section>
+          <div className="hero">
+            <div className="kicker">Draft room · Week 1</div>
+            <h2>Draft your <em>starting 5.</em></h2>
+            <p>100 budget points, five tokenized stocks, one captain at 2x. Prices move, points move, friends get beaten.</p>
+            <span className={`price-state ${priceSource === "live" ? "" : "example"}`}>
+              <span className="dot" />
+              {priceSource === "live" ? "Live prices" : priceSource === "partial" ? "Live prices (some example)" : "Example prices"}
+            </span>
+          </div>
+
+          <div className="budget">
+            <div className="budget-row">
+              <span className="label">Budget used</span>
+              <span className="amount">{spent} <span>/ {BUDGET} pts</span></span>
+            </div>
+            <div className="budget-bar"><i style={{ width: `${spent}%` }} /></div>
+            <p className={`budget-msg ${message ? "warn" : ""}`}>{validation}</p>
+            <div className="picked-line">
+              {picks.length === 0
+                ? <span className="picked-chip empty">No picks yet — tap a card below</span>
+                : picks.map((t) => (
+                    <span key={t} className="picked-chip">{t}{t === captain ? " · C 2x" : ""} · {BY_TICKER[t].cost}</span>
+                  ))}
+            </div>
+          </div>
+
+          <div className="section-title"><h3>Stock pool</h3><span>{picks.length}/5 picked · {remaining} pts left</span></div>
+          <div className="pool">
+            {STOCKS.map((stock) => {
+              const q = quotes[stock.ticker];
+              const selected = picks.includes(stock.ticker);
+              const isCaptain = captain === stock.ticker;
+              return (
+                <article key={stock.ticker} className={`stock ${selected ? "selected" : ""}`}>
+                  {isCaptain && <div className="captain-ribbon">CAPTAIN 2X</div>}
+                  <div className="ticker">{stock.ticker}</div>
+                  <div className="name">{stock.name} · {stock.sector}</div>
+                  <span className="cost-badge">{stock.cost} pts</span>
+                  <Sparkline data={q.spark} up={q.changePct >= 0} />
+                  <div className="price-line">
+                    <span>{fmtPrice(q.price)}</span>
+                    <span className={q.changePct >= 0 ? "up" : "down"}>{fmtPct(q.changePct)}</span>
+                  </div>
+                  <div className="stock-actions">
+                    <button className="pick-btn" onClick={() => togglePick(stock.ticker)}>
+                      {selected ? "Drafted ✓" : "Draft"}
+                    </button>
+                    <button
+                      className={`cap-btn ${isCaptain ? "on" : ""}`}
+                      disabled={!selected}
+                      title={selected ? "Make captain (2x points)" : "Draft this stock first"}
+                      onClick={() => { setCaptain(stock.ticker); setLockedHash(null); setLockedAt(null); }}
+                    >
+                      C 2x
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <button className="lock-btn" disabled={!isValid} onClick={lockSquad}>
+            {lockedHash ? "Squad locked ✓ — view it" : isValid ? "Lock my squad" : `Pick ${Math.max(0, SQUAD_SIZE - picks.length)} more to lock`}
+          </button>
+          {lockedHash && (
+            <div className="lock-proof">
+              <b>Draft lock proof (SHA-256):</b><br /><code>0x{lockedHash}</code><br />
+              Locked {lockedAt ? new Date(lockedAt).toLocaleString() : ""}. This hash is ready to anchor on Base Sepolia — no onchain transaction has been sent yet.
+            </div>
+          )}
+          <p className="fineprint">Points only — no real money, no real stock buying, no prizes in Week 1. Points = % price move × 10, captain doubled. {priceSource === "live" ? "Prices via Yahoo Finance." : "Showing example prices until the live feed answers."}</p>
+        </section>
+      )}
+
+      {tab === "Squad" && (
+        <section>
+          <div className="section-title"><h3>My Squad · Week 1</h3><span>{priceSource === "live" ? "Live prices" : "Example prices"}</span></div>
+          {picks.length === 0 ? (
+            <div className="empty">
+              <Trophy size={44} />
+              <h3>No squad yet, gaffer.</h3>
+              <p>Draft 5 stocks with 100 budget points, name your captain, and they'll line up here on the pitch.</p>
+              <button className="gold-btn" onClick={() => setTab("Draft")}>Go to Draft</button>
+            </div>
+          ) : (
+            <>
+              <div className="scoreboard">
+                <div className="pts">{squadPoints} <span>PTS</span></div>
+                <div className="meta">
+                  {yourRank ? <>Rank <b>#{yourRank}</b> this week<br /></> : <>Draft 5 to enter the league<br /></>}
+                  {spent}/100 budget · Captain {captain ?? "—"}
+                </div>
+              </div>
+              <div className="pitch">
+                <div className="pitch-lines" /><div className="pitch-lines bottom" />
+                <div className="formation">
+                  {formationRows.captain && (
+                    <div className="formation-row">
+                      <PlayerCard ticker={formationRows.captain} quote={quotes[formationRows.captain]} captain />
+                    </div>
+                  )}
+                  <div className="formation-row">
+                    {formationRows.mid.map((t) => <PlayerCard key={t} ticker={t} quote={quotes[t]} />)}
+                  </div>
+                  <div className="formation-row">
+                    {formationRows.back.map((t) => <PlayerCard key={t} ticker={t} quote={quotes[t]} />)}
+                  </div>
+                </div>
+              </div>
+              {lockedHash ? (
+                <div className="lock-proof">
+                  <b>Draft locked.</b> SHA-256 proof <code>0x{lockedHash.slice(0, 16)}…{lockedHash.slice(-8)}</code> — ready to anchor on Base Sepolia, not sent onchain yet.
+                </div>
+              ) : (
+                <button className="lock-btn" disabled={!isValid} onClick={lockSquad}>
+                  {isValid ? "Lock my squad" : "Finish your draft to lock"}
+                </button>
+              )}
+              <p className="fineprint">Points = % price move × 10 per stock, captain doubled. Squad saved on this device.</p>
+            </>
+          )}
+        </section>
+      )}
+
+      {tab === "League" && (
+        <section>
+          <div className="section-title"><h3>Weekly League · Week 1</h3><span>Resets Monday</span></div>
+          <div className="podium">
+            {[league[1], league[0], league[2]].map((row, i) =>
+              row ? (
+                <div key={row.name} className={`place ${i === 1 ? "first" : i === 2 ? "third" : ""} ${row.you ? "you" : ""}`}>
+                  <div className="face">{row.you ? "YOU" : row.name.replace("@", "").slice(0, 2).toUpperCase()}</div>
+                  <div className="pname">{row.name}</div>
+                  <div className="ppts">{row.points} PTS</div>
+                  <div className="block">{i === 1 ? "1" : i === 0 ? "2" : "3"}</div>
+                </div>
+              ) : null
+            )}
+          </div>
+          <div className="board">
+            {league.map((row, i) => (
+              <div key={row.name} className={`board-row ${row.you ? "you" : ""}`}>
+                <div className="rank">{i + 1}</div>
+                <div className="who">
+                  <b>{row.name}{row.you && <span className="you-tag">YOU</span>}</b>
+                  <small>Captain: {row.captain}</small>
+                </div>
+                <div className="bpts">{row.points}</div>
+              </div>
+            ))}
+          </div>
+          {yourRank === 0 && (
+            <p className="fineprint">Draft a full squad of 5 with a captain and your real points join this table.</p>
+          )}
+
+          <div className="battle">
+            <h3>Meme Battle VS</h3>
+            <p className="sub">This week's grudge match: NVDA bulls vs TSLA bulls.<br />Vote once — winner takes the bragging rights.</p>
+            <div className="vs-grid">
+              <button className={`vs-card ${vote === "NVDA" ? "voted" : ""}`} onClick={() => castVote("NVDA")} disabled={!!vote}>
+                <span className="ticker">NVDA</span>
+                <small>AI chips · {fmtPct(quotes.NVDA.changePct)} today</small>
+                <span className="pct">{vote ? `${nvdaPct}%` : "Vote"}</span>
+                <small>{nvdaVotes} votes</small>
+              </button>
+              <div className="vs-badge">VS</div>
+              <button className={`vs-card ${vote === "TSLA" ? "voted" : ""}`} onClick={() => castVote("TSLA")} disabled={!!vote}>
+                <span className="ticker">TSLA</span>
+                <small>EVs · {fmtPct(quotes.TSLA.changePct)} today</small>
+                <span className="pct">{vote ? `${100 - nvdaPct}%` : "Vote"}</span>
+                <small>{tslaVotes} votes</small>
+              </button>
+            </div>
+            {vote && (
+              <>
+                <div className="vote-bar"><i style={{ width: `${nvdaPct}%` }} /><em style={{ width: `${100 - nvdaPct}%` }} /></div>
+                <p className="sub" style={{ marginTop: 10 }}>You voted {vote}. One vote per manager — no take-backs.</p>
+              </>
+            )}
+          </div>
+          <p className="fineprint">Rival managers above are demo league data for Week 1 preview; your row and your vote are real, computed from your squad. Points only, no prizes.</p>
+        </section>
+      )}
+
+      {tab === "Coach" && (
+        <section>
+          <div className="section-title"><h3>AI Coach · Week 1</h3><span>{priceSource === "live" ? "Live prices" : "Example prices"}</span></div>
+          {!coach ? (
+            <div className="empty">
+              <CoachMascot />
+              <h3>Coach needs a squad first.</h3>
+              <p>Draft your 5 and I'll grade it, roast your weak pick, and tell you exactly who should wear the armband.</p>
+              <button className="gold-btn" onClick={() => setTab("Draft")}>Draft my 5</button>
+            </div>
+          ) : (
+            <>
+              <div className="coach-head">
+                <div className="mascot"><CoachMascot /></div>
+                <div className="bubble">{coach.headline}</div>
+              </div>
+              <div className="grade-row">
+                <div className="grade-stamp"><div><div className="grade">{coach.grade}</div><small>SQUAD GRADE</small></div></div>
+                <div className="coach-stats">
+                  <div className="stat"><small>Best pick</small><b>{coach.best} {fmtPct(quotes[coach.best].changePct)}</b></div>
+                  <div className="stat"><small>Weak spot</small><b>{coach.worst} {fmtPct(quotes[coach.worst].changePct)}</b></div>
+                  <div className="stat"><small>Budget</small><b>{spent}/100 pts</b></div>
+                  <div className="stat"><small>Risk</small><b>{coach.volatility >= 1.8 ? "High" : coach.volatility >= 1 ? "Medium" : "Steady"}</b></div>
+                </div>
+              </div>
+              <div className="advice">
+                <h3>Coach's notes</h3>
+                <ul>{coach.advice.map((line, i) => <li key={i}>{line}</li>)}</ul>
+              </div>
+              <div className="share-card">
+                <div className="kicker">Fantasy Stock League · Week 1</div>
+                <h3>My Squad — {squadPoints} pts{yourRank ? ` · Rank #${yourRank}` : ""}</h3>
+                <p className="line">Think your 5 can beat mine? Draft yours, captain scores double.</p>
+                <div className="share-chips">
+                  {picks.map((t) => (
+                    <span key={t} className={`share-chip ${t === captain ? "" : "plain"}`}>
+                      {t}{t === captain ? " (C)" : ""} · {pointsFor(quotes[t], t === captain)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <a className="cast-btn" href={castUrl} target="_blank" rel="noreferrer">Cast on Farcaster</a>
+              <button
+                className="copy-btn"
+                onClick={async () => {
+                  try { await navigator.clipboard.writeText(shareText); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); }
+                }}
+              >
+                {copied ? "Copied ✓" : "Copy squad text"}
+              </button>
+              <p className="fineprint">Coach verdict is generated from your actual picks, captain, budget and {priceSource === "live" ? "live" : "example"} prices. Points only.</p>
+            </>
+          )}
+        </section>
+      )}
+
+      <nav className="tabbar" aria-label="Fantasy Stock League tabs">
+        {(["Draft", "Squad", "League", "Coach"] as Tab[]).map((t) => (
+          <button key={t} className={`tab ${tab === t ? "active" : ""}`} onClick={() => setTab(t)} aria-current={tab === t ? "page" : undefined}>
+            {TAB_ICONS[t]}
+            {t}
+          </button>
+        ))}
+      </nav>
+    </main>
+  );
+}
+
+function PlayerCard({ ticker, quote, captain = false }: { ticker: string; quote: Quote; captain?: boolean }) {
+  const pts = pointsFor(quote, captain);
+  return (
+    <article className={`player-card ${captain ? "captain" : ""}`}>
+      {captain && <span className="cap-tag">CAPTAIN 2X</span>}
+      <div className="ticker">{ticker}</div>
+      <div className="pname">{BY_TICKER[ticker].name}</div>
+      <div className="ppts">{pts} pts</div>
+      <div className={`pmove ${quote.changePct >= 0 ? "up" : "down"}`}>{fmtPct(quote.changePct)} today</div>
+    </article>
+  );
+}

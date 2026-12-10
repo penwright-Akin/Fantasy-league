@@ -1,0 +1,23 @@
+{
+  "accountAssociation": null,
+  "frame": {
+    "buttonTitle": "Draft your 5",
+    "description": "Draft 5 tokenized stocks with 100 points, pick a 2x captain, climb the weekly league. Points only.",
+    "homeUrl": "https://fantasy-stock-league-olive.vercel.app/",
+    "iconUrl": "https://fantasy-stock-league-olive.vercel.app/icon.svg",
+    "imageUrl": "https://fantasy-stock-league-olive.vercel.app/splash.svg",
+    "name": "Fantasy Stock League",
+    "noindex": true,
+    "primaryCategory": "games",
+    "splashBackgroundColor": "#052e1b",
+    "splashImageUrl": "https://fantasy-stock-league-olive.vercel.app/splash.svg",
+    "subtitle": "Draft stocks like footballers",
+    "tags": [
+      "fantasy",
+      "stocks",
+      "game",
+      "base"
+    ],
+    "version": "1"
+  }
+}
