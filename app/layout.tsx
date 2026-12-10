@@ -13,7 +13,7 @@ const frame = {
       name: "Fantasy Stock League",
       url: `${BASE}/`,
       splashImageUrl: `${BASE}/splash.svg`,
-      splashBackgroundColor: "#052e1b",
+      splashBackgroundColor: "#041c0f",
     },
   },
 };

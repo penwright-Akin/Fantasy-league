@@ -68,7 +68,7 @@ function Sparkline({ data, up }: { data: number[]; up: boolean }) {
   const w = 120, h = 34, pad = 3;
   const min = Math.min(...data), max = Math.max(...data), range = max - min || 1;
   const pts = data.map((v, i) => `${pad + (i * (w - pad * 2)) / (data.length - 1)},${h - pad - ((v - min) / range) * (h - pad * 2)}`).join(" ");
-  const color = up ? "#3ddc84" : "#ff6b6b";
+  const color = up ? "#25b35f" : "#ff6b6b";
   return (
     <svg className="spark" width="100%" height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
       <polyline points={pts} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -81,12 +81,12 @@ function Trophy({ size = 30 }: { size?: number }) {
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       <defs>
         <linearGradient id="tg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff0bc" /><stop offset=".55" stopColor="#e8b84b" /><stop offset="1" stopColor="#a5761a" />
+          <stop offset="0" stopColor="#f4fbf5" /><stop offset=".55" stopColor="#e8b84b" /><stop offset="1" stopColor="#e8b84b" />
         </linearGradient>
       </defs>
       <path d="M18 8h28v6c0 11-6 19-13 21v7h7v6H24v-6h7v-7C24 33 18 25 18 14V8z" fill="url(#tg)" />
       <path d="M18 13C11 13 7 17 7 22c0 7 6 12 14 13l-1-6c-4-1-7-4-7-7 0-3 2-4 5-4zM46 13c7 0 11 4 11 9 0 7-6 12-14 13l1-6c4-1 7-4 7-7 0-3-2-4-5-4z" fill="url(#tg)" />
-      <polyline points="25,29 30,23 34,26 39,18" fill="none" stroke="#052e1b" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="25,29 30,23 34,26 39,18" fill="none" stroke="#041c0f" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
       <rect x="20" y="52" width="24" height="5" rx="2" fill="url(#tg)" />
     </svg>
   );
@@ -95,16 +95,16 @@ function Trophy({ size = 30 }: { size?: number }) {
 function CoachMascot() {
   return (
     <svg width="78" height="78" viewBox="0 0 100 100" aria-hidden="true">
-      <ellipse cx="50" cy="88" rx="30" ry="7" fill="rgba(0,0,0,.4)" />
-      <path d="M22 78c2-16 13-24 28-24s26 8 28 24z" fill="#0d5c36" stroke="#e8b84b" strokeWidth="2.5" />
-      <circle cx="50" cy="42" r="24" fill="#f7ead2" stroke="#e8b84b" strokeWidth="2.5" />
-      <path d="M25 38a25 25 0 0 1 50 0z" fill="#0a4d2e" stroke="#e8b84b" strokeWidth="2.5" />
-      <rect x="20" y="36" width="60" height="7" rx="3.5" fill="#073d24" stroke="#e8b84b" strokeWidth="2" />
-      <text x="50" y="33" textAnchor="middle" fontFamily="Georgia,serif" fontSize="13" fontWeight="bold" fill="#f3d27a">FSL</text>
-      <circle cx="41" cy="47" r="3.2" fill="#17301f" /><circle cx="59" cy="47" r="3.2" fill="#17301f" />
-      <path d="M42 57q8 6 16 0" fill="none" stroke="#17301f" strokeWidth="3" strokeLinecap="round" />
-      <circle cx="33" cy="54" r="4" fill="#f2b8a0" opacity=".8" /><circle cx="67" cy="54" r="4" fill="#f2b8a0" opacity=".8" />
-      <path d="M38 78l12-9 12 9" fill="none" stroke="#f3d27a" strokeWidth="3" strokeLinecap="round" />
+      <ellipse cx="50" cy="88" rx="30" ry="7" fill="color-mix(in srgb,var(--gold-dark) 40%,transparent)" />
+      <path d="M22 78c2-16 13-24 28-24s26 8 28 24z" fill="#25b35f" stroke="#e8b84b" strokeWidth="2.5" />
+      <circle cx="50" cy="42" r="24" fill="#f4fbf5" stroke="#e8b84b" strokeWidth="2.5" />
+      <path d="M25 38a25 25 0 0 1 50 0z" fill="#041c0f" stroke="#e8b84b" strokeWidth="2.5" />
+      <rect x="20" y="36" width="60" height="7" rx="3.5" fill="#041c0f" stroke="#e8b84b" strokeWidth="2" />
+      <text x="50" y="33" textAnchor="middle" fontFamily="Georgia,serif" fontSize="13" fontWeight="bold" fill="#f4fbf5">FSL</text>
+      <circle cx="41" cy="47" r="3.2" fill="#041c0f" /><circle cx="59" cy="47" r="3.2" fill="#041c0f" />
+      <path d="M42 57q8 6 16 0" fill="none" stroke="#041c0f" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="33" cy="54" r="4" fill="#ff6b6b" opacity=".8" /><circle cx="67" cy="54" r="4" fill="#ff6b6b" opacity=".8" />
+      <path d="M38 78l12-9 12 9" fill="none" stroke="#f4fbf5" strokeWidth="3" strokeLinecap="round" />
     </svg>
   );
 }
@@ -394,26 +394,29 @@ export default function Home() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const grad = ctx.createLinearGradient(0, 0, 1200, 630);
-    grad.addColorStop(0, "#0d5c36"); grad.addColorStop(0.6, "#052e1b"); grad.addColorStop(1, "#031a0e");
+    // Canvas uses the same 5-colour palette as globals.css (literals, same values)
+    grad.addColorStop(0, "#25b35f"); grad.addColorStop(0.6, "#041c0f"); grad.addColorStop(1, "#041c0f");
     ctx.fillStyle = grad; ctx.fillRect(0, 0, 1200, 630);
     ctx.strokeStyle = "#e8b84b"; ctx.lineWidth = 6; ctx.strokeRect(24, 24, 1152, 582);
-    ctx.fillStyle = "#f3d27a"; ctx.font = "900 34px Georgia, serif";
+    ctx.fillStyle = "#f4fbf5"; ctx.font = "900 34px Georgia, serif";
     ctx.fillText("FANTASY STOCK LEAGUE · WEEK 1", 64, 96);
-    ctx.fillStyle = "#ffffff"; ctx.font = "900 64px Georgia, serif";
+    ctx.fillStyle = "#f4fbf5"; ctx.font = "900 64px Georgia, serif";
     ctx.fillText(`${identity.name} — ${squadPoints} pts`, 64, 180);
-    ctx.font = "700 30px sans-serif"; ctx.fillStyle = "#cfe8d6";
+    ctx.font = "700 30px sans-serif"; ctx.fillStyle = "#f4fbf5";
     ctx.fillText(yourRank ? `Rank #${yourRank} · Captain scores double · Beat my squad` : "Captain scores double · Beat my squad", 64, 232);
     picks.forEach((t, i) => {
       const x = 64 + i * 218, y = 300;
-      ctx.fillStyle = t === captain ? "#e8b84b" : "rgba(255,255,255,0.10)";
+      ctx.globalAlpha = t === captain ? 1 : 0.12;
+      ctx.fillStyle = t === captain ? "#e8b84b" : "#f4fbf5";
       ctx.beginPath(); ctx.roundRect(x, y, 196, 190, 24); ctx.fill();
-      ctx.fillStyle = t === captain ? "#2a1c02" : "#ffffff";
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = t === captain ? "#041c0f" : "#f4fbf5";
       ctx.font = "900 44px sans-serif"; ctx.fillText(t, x + 24, y + 72);
       ctx.font = "800 30px sans-serif";
       ctx.fillText(`${pointsFor(quotes[t], t === captain)} pts`, x + 24, y + 122);
       if (t === captain) { ctx.font = "900 24px sans-serif"; ctx.fillText("CAPTAIN 2X", x + 24, y + 162); }
     });
-    ctx.fillStyle = "#a7c9b2"; ctx.font = "700 24px sans-serif";
+    ctx.fillStyle = "#f4fbf5"; ctx.font = "700 24px sans-serif";
     ctx.fillText("Points only · fantasy-stock-league-olive.vercel.app", 64, 566);
     const finish = (blob: Blob | null) => {
       if (!blob) return;

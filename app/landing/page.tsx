@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     url: `${BASE}/landing`,
     siteName: "Fantasy Stock League",
     type: "website",
-    images: [{ url: `${BASE}/landing/squad.png`, width: 430, height: 900, alt: "Fantasy Stock League squad on the pitch" }],
+    images: [{ url: `${BASE}/landing/squad.png`, width: 430, height: 932, alt: "Fantasy Stock League squad on the pitch" }],
   },
   twitter: {
     card: "summary_large_image",
@@ -31,7 +31,7 @@ function Trophy({ size = 26 }: { size?: number }) {
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" fill="#e8b84b" />
       <path d="M7 5H4a3 3 0 0 0 3.2 5M17 5h3a3 3 0 0 1-3.2 5" stroke="#e8b84b" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M12 14v3M8.5 20h7M10 17h4l.7 3H9.3L10 17Z" fill="#d29a26" />
+      <path d="M12 14v3M8.5 20h7M10 17h4l.7 3H9.3L10 17Z" fill="#e8b84b" />
     </svg>
   );
 }
@@ -39,7 +39,7 @@ function Trophy({ size = 26 }: { size?: number }) {
 function Icon({ d }: { d: string }) {
   return (
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d={d} stroke="#f3d27a" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} stroke="#f4fbf5" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -111,11 +111,11 @@ export default function LandingPage() {
         <div className="lp-hero-visual">
           <figure className="lp-phone lp-phone-back">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/landing/draft.svg" alt="Draft tab: picking 5 stocks within a 100 point budget" width={430} height={900} />
+            <img src="/landing/draft.svg" alt="Draft tab: picking 5 stocks within a 100 point budget" width={430} height={932} />
           </figure>
           <figure className="lp-phone lp-phone-front">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/landing/squad.svg" alt="Squad tab: five stock cards in formation on a football pitch, captain at the front" width={430} height={900} />
+            <img src="/landing/squad.svg" alt="Squad tab: five stock cards in formation on a football pitch, captain at the front" width={430} height={932} />
           </figure>
           <p className="lp-caption">Real app screenshots — example squad and points.</p>
         </div>
@@ -164,7 +164,7 @@ export default function LandingPage() {
       <section className="lp-split lp-split-rev" id="leagues">
         <figure className="lp-phone lp-phone-single">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/landing/league.svg" alt="League tab: gold podium, weekly leaderboard and Meme Battle" width={430} height={900} loading="lazy" />
+          <img src="/landing/league.svg" alt="League tab: gold podium, weekly leaderboard and Meme Battle" width={430} height={932} loading="lazy" />
           <figcaption>Real app screenshot — demo rivals are labelled in-app.</figcaption>
         </figure>
         <div className="lp-split-copy">
@@ -202,7 +202,7 @@ export default function LandingPage() {
         </div>
         <figure className="lp-phone lp-phone-single">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/landing/coach.svg" alt="Coach tab: squad card, badges and share buttons" width={430} height={900} loading="lazy" />
+          <img src="/landing/coach.svg" alt="Coach tab: squad card, badges and share buttons" width={430} height={932} loading="lazy" />
           <figcaption>Real app screenshot — example squad.</figcaption>
         </figure>
       </section>
