@@ -10,7 +10,7 @@ const frame = {
     title: "Draft your 5",
     action: {
       type: "launch_frame",
-      name: "Fantasy Stock League",
+      name: "SquadStocks",
       url: `${BASE}/`,
       splashImageUrl: `${BASE}/splash.svg`,
       splashBackgroundColor: "#041c0f",
@@ -19,12 +19,12 @@ const frame = {
 };
 
 export const metadata: Metadata = {
-  title: "Fantasy Stock League — Draft stocks like footballers",
+  title: "SquadStocks — Draft stocks like footballers",
   description:
     "Draft 5 tokenized stocks with 100 points, pick a 2x captain, climb the weekly league. Points only, no real money. A Farcaster Mini App.",
   icons: { icon: `${BASE}/icon.svg` },
   openGraph: {
-    title: "Fantasy Stock League",
+    title: "SquadStocks",
     description: "Draft your starting 5. Captain scores double. Beat your friends.",
     images: [`${BASE}/splash.svg`],
   },

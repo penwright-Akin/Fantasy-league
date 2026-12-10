@@ -5,7 +5,7 @@ import { promises as fs } from "fs";
 // Persistence modes:
 // - "postgres": when DATABASE_URL (or FSL_DATABASE_URL) is set, state is
 //   stored in a `fsl_kv` table in that Postgres database (e.g. a free
-//   Supabase project created for Fantasy Stock League). This is the real
+//   Supabase project created for SquadStocks). This is the real
 //   persistent multiplayer mode — connecting it is one env var in Vercel.
 // - "demo-memory": no database configured. State lives in server memory
 //   (plus a /tmp file for local dev) and resets on redeploy/cold start.

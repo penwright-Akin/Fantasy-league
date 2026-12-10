@@ -335,7 +335,7 @@ export default function Home() {
   async function copyInvite() {
     if (!inviteLink) return;
     try {
-      await navigator.clipboard.writeText(`Beat my Fantasy Stock League squad: ${inviteLink}`);
+      await navigator.clipboard.writeText(`Beat my SquadStocks squad: ${inviteLink}`);
       setInviteCopied(true);
       awardBadge("challenger");
       setTimeout(() => setInviteCopied(false), 2000);
@@ -399,7 +399,7 @@ export default function Home() {
     ctx.fillStyle = grad; ctx.fillRect(0, 0, 1200, 630);
     ctx.strokeStyle = "#e8b84b"; ctx.lineWidth = 6; ctx.strokeRect(24, 24, 1152, 582);
     ctx.fillStyle = "#f4fbf5"; ctx.font = "900 34px Georgia, serif";
-    ctx.fillText("FANTASY STOCK LEAGUE · WEEK 1", 64, 96);
+    ctx.fillText("SQUADSTOCKS · WEEK 1", 64, 96);
     ctx.fillStyle = "#f4fbf5"; ctx.font = "900 64px Georgia, serif";
     ctx.fillText(`${identity.name} — ${squadPoints} pts`, 64, 180);
     ctx.font = "700 30px sans-serif"; ctx.fillStyle = "#f4fbf5";
@@ -422,13 +422,13 @@ export default function Home() {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url; a.download = "fantasy-stock-league-squad.png"; a.click();
+      a.href = url; a.download = "squadstocks-squad.png"; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
     };
     if (navigator.share && navigator.canShare) {
       canvas.toBlob(async (blob) => {
         if (!blob) return;
-        const file = new File([blob], "fantasy-stock-league-squad.png", { type: "image/png" });
+        const file = new File([blob], "squadstocks-squad.png", { type: "image/png" });
         if (navigator.canShare({ files: [file] })) {
           try { await navigator.share({ files: [file], text: shareText }); awardBadge("challenger"); return; } catch { /* fall back to download */ }
         }
@@ -535,20 +535,20 @@ export default function Home() {
     return Math.round((a / (a + b)) * 100);
   })();
   const vsCastText = challenger && challengerPoints !== null
-    ? `VS match on Fantasy Stock League: ${challenger.manager} ${challengerPoints} pts vs ${identity.name} ${myVsPoints ?? "—"} pts (Week 1, live). ${vsLeader === "you" ? "I'm leading." : vsLeader === "challenger" ? "They're leading — rematch?" : vsLeader === "tie" ? "Dead level." : "Accept the challenge:"} ${inviteLink || ""}`.trim()
+    ? `VS match on SquadStocks: ${challenger.manager} ${challengerPoints} pts vs ${identity.name} ${myVsPoints ?? "—"} pts (Week 1, live). ${vsLeader === "you" ? "I'm leading." : vsLeader === "challenger" ? "They're leading — rematch?" : vsLeader === "tie" ? "Dead level." : "Accept the challenge:"} ${inviteLink || ""}`.trim()
     : "";
   async function copyVsLink() {
     if (!inviteLink) return;
     try {
-      await navigator.clipboard.writeText(`Rematch? Beat my Fantasy Stock League squad: ${inviteLink}`);
+      await navigator.clipboard.writeText(`Rematch? Beat my SquadStocks squad: ${inviteLink}`);
       setVsCopied(true); awardBadge("challenger");
       setTimeout(() => setVsCopied(false), 2000);
     } catch { /* clipboard unavailable */ }
   }
 
   const shareText = captain
-    ? `My Fantasy Stock League squad (Week 1): ${picks.map((t) => (t === captain ? `${t} (C)` : t)).join(" · ")} — ${squadPoints} pts${yourRank ? `, rank #${yourRank}` : ""}. Draft your 5 and beat me.`
-    : "Draft your starting 5 on Fantasy Stock League — captain scores double. Beat my squad.";
+    ? `My SquadStocks squad (Week 1): ${picks.map((t) => (t === captain ? `${t} (C)` : t)).join(" · ")} — ${squadPoints} pts${yourRank ? `, rank #${yourRank}` : ""}. Draft your 5 and beat me.`
+    : "Draft your starting 5 on SquadStocks — captain scores double. Beat my squad.";
   const castText = inviteLink ? `${shareText} ${inviteLink}` : shareText;
   const castUrl = `https://warpcast.com/~/compose?text=${encodeURIComponent(castText)}`;
 
@@ -572,7 +572,7 @@ export default function Home() {
       <header className="topbar">
         <div className="crest"><Trophy /></div>
         <div className="wordmark">
-          <h1>Fantasy Stock League</h1>
+          <h1>SquadStocks</h1>
           <p>Draft stocks like footballers · Captain scores double</p>
         </div>
         <div className="week-pill"><b>Week 1</b><span>SEASON 1</span></div>
@@ -989,7 +989,7 @@ export default function Home() {
                 <ul>{coach.advice.map((line, i) => <li key={i}>{line}</li>)}</ul>
               </div>
               <div className="share-card">
-                <div className="kicker">Fantasy Stock League · Week 1</div>
+                <div className="kicker">SquadStocks · Week 1</div>
                 <h3>My Squad — {squadPoints} pts{yourRank ? ` · Rank #${yourRank}` : ""}</h3>
                 <p className="line">Think your 5 can beat mine? Draft yours, captain scores double.</p>
                 <div className="share-chips">
@@ -1037,7 +1037,7 @@ export default function Home() {
         </section>
       )}
 
-      <nav className="tabbar" aria-label="Fantasy Stock League tabs">
+      <nav className="tabbar" aria-label="SquadStocks tabs">
         {(["Draft", "Squad", "League", "Coach"] as Tab[]).map((t) => (
           <button key={t} className={`tab ${tab === t ? "active" : ""}`} onClick={() => setTab(t)} aria-current={tab === t ? "page" : undefined}>
             {TAB_ICONS[t]}

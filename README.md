@@ -1,4 +1,4 @@
-# Fantasy Stock League
+# SquadStocks
 
 Draft 5 tokenized stocks like footballers. 100 budget points, one 2x captain,
 weekly league, Meme Battle, AI Coach. Points only — no real money, no real

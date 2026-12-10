@@ -1,5 +1,5 @@
 *{box-sizing:border-box;margin:0;padding:0}
-/* Fantasy Stock League palette — exactly 5 colours.
+/* SquadStocks palette — exactly 5 colours.
    Every other shade is a color-mix() of these five. No one-off hexes. */
 :root{
   --bg:#041c0f;       /* 1 deep emerald background / text on gold */

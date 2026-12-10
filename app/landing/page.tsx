@@ -5,22 +5,22 @@ import "./landing.css";
 const BASE = "https://fantasy-stock-league-olive.vercel.app";
 
 export const metadata: Metadata = {
-  title: "Fantasy Stock League — Draft stocks like footballers",
+  title: "SquadStocks — Draft stocks like footballers",
   description:
     "Draft 5 tokenized stocks with 100 points, pick a captain who scores 2x, and beat your friends in head-to-head VS matches. A Farcaster Mini App built for Base Stocks Maxxing. Points only — no real money, no real stock buying.",
   alternates: { canonical: `${BASE}/landing` },
   openGraph: {
-    title: "Fantasy Stock League — Draft stocks like footballers",
+    title: "SquadStocks — Draft stocks like footballers",
     description:
       "Draft your starting 5. Captain scores double. Challenge a friend to a VS match.",
     url: `${BASE}/landing`,
-    siteName: "Fantasy Stock League",
+    siteName: "SquadStocks",
     type: "website",
-    images: [{ url: `${BASE}/landing/squad.svg`, width: 430, height: 932, alt: "Fantasy Stock League squad on the pitch" }],
+    images: [{ url: `${BASE}/landing/squad.svg`, width: 430, height: 932, alt: "SquadStocks squad on the pitch" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Fantasy Stock League — Draft stocks like footballers",
+    title: "SquadStocks — Draft stocks like footballers",
     description: "Draft 5 stocks, captain 2x, beat your friends in a VS match. Points only.",
     images: [`${BASE}/landing/squad.svg`],
   },
@@ -69,10 +69,10 @@ export default function LandingPage() {
   return (
     <main className="lp">
       <header className="lp-nav">
-        <a className="lp-brand" href="/landing" aria-label="Fantasy Stock League home">
+        <a className="lp-brand" href="/landing" aria-label="SquadStocks home">
           <span className="lp-crest"><Trophy /></span>
           <span className="lp-wordmark">
-            Fantasy Stock League
+            SquadStocks
             <small>Draft stocks like footballers</small>
           </span>
         </a>
@@ -214,7 +214,7 @@ export default function LandingPage() {
           Draft in under a minute. Captain scores double. Beat your friends before
           Week 1 closes.
         </p>
-        <a className="lp-btn lp-btn-gold lp-btn-big" href="/">Launch Fantasy Stock League</a>
+        <a className="lp-btn lp-btn-gold lp-btn-big" href="/">Launch SquadStocks</a>
         <p className="lp-fine">Points only — no real money, no real stock buying.</p>
       </section>
 
@@ -222,7 +222,7 @@ export default function LandingPage() {
         <div className="lp-footer-brand">
           <span className="lp-crest"><Trophy size={22} /></span>
           <div>
-            <b>Fantasy Stock League</b>
+            <b>SquadStocks</b>
             <small>Built for Base Stocks Maxxing · Meme and Community Economies</small>
           </div>
         </div>
@@ -232,7 +232,7 @@ export default function LandingPage() {
           <a href="#how">How it works</a>
         </nav>
         <p className="lp-disclaimer">
-          Fantasy Stock League is a points game. It does not sell securities, accept
+          SquadStocks is a points game. It does not sell securities, accept
           deposits, or offer prizes in v1. Stock names and prices are shown for gameplay;
           prices may be live or clearly labelled examples. Demo league entries are
           labelled in-app. Draft lock hashes are ready to anchor on Base Sepolia;
