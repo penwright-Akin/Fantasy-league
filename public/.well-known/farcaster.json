@@ -3,7 +3,7 @@
   "frame": {
     "buttonTitle": "Draft your 5",
     "description": "Draft 5 tokenized stocks with 100 points, pick a 2x captain, climb the weekly league. Points only.",
-    "homeUrl": "https://fantasy-stock-league-olive.vercel.app/",
+    "homeUrl": "https://fantasy-stock-league-olive.vercel.app/app",
     "iconUrl": "https://fantasy-stock-league-olive.vercel.app/icon.svg",
     "imageUrl": "https://fantasy-stock-league-olive.vercel.app/splash.svg",
     "name": "SquadStocks",

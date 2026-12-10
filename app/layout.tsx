@@ -11,7 +11,7 @@ const frame = {
     action: {
       type: "launch_frame",
       name: "SquadStocks",
-      url: `${BASE}/`,
+      url: `${BASE}/app`,
       splashImageUrl: `${BASE}/splash.svg`,
       splashBackgroundColor: "#041c0f",
     },
