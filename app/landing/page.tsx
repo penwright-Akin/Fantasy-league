@@ -16,13 +16,13 @@ export const metadata: Metadata = {
     url: `${BASE}/landing`,
     siteName: "Fantasy Stock League",
     type: "website",
-    images: [{ url: `${BASE}/landing/squad.png`, width: 430, height: 932, alt: "Fantasy Stock League squad on the pitch" }],
+    images: [{ url: `${BASE}/landing/squad.svg`, width: 430, height: 932, alt: "Fantasy Stock League squad on the pitch" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "Fantasy Stock League — Draft stocks like footballers",
     description: "Draft 5 stocks, captain 2x, beat your friends in a VS match. Points only.",
-    images: [`${BASE}/landing/squad.png`],
+    images: [`${BASE}/landing/squad.svg`],
   },
 };
 

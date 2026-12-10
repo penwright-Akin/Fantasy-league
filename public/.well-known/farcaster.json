@@ -9,7 +9,7 @@
     "name": "Fantasy Stock League",
     "noindex": true,
     "primaryCategory": "games",
-    "splashBackgroundColor": "#052e1b",
+    "splashBackgroundColor": "#041c0f",
     "splashImageUrl": "https://fantasy-stock-league-olive.vercel.app/splash.svg",
     "subtitle": "Draft stocks like footballers",
     "tags": [
