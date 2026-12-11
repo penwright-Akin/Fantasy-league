@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { loadState, saveState, PERSISTENCE_MODE, SquadRecord } from "../../lib/store";
+import { loadState, saveState, PERSISTENCE_MODE, SquadRecord, ChatMsg } from "../../lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +36,7 @@ export async function GET(req: NextRequest) {
     league: league ? { code: league.code, name: league.name, members: league.memberIds.length } : null,
     standings: rows,
     squadCount: Object.keys(state.squads).length,
+    messages: code ? (state.messages[code.toUpperCase()] ?? []) : [],
   });
 }
 
@@ -122,6 +123,18 @@ export async function POST(req: NextRequest) {
       league: { code: league.code, name: league.name, members: league.memberIds.length },
       standings: standings(state, code),
     });
+  }
+
+  if (body.action === "chat-send") {
+    const code = String(body.code || "").trim().toUpperCase();
+    const league = state.leagues[code];
+    if (!league) return NextResponse.json({ error: "League not found" }, { status: 404 });
+    const text = String(body.text || "").trim().slice(0, 140);
+    if (!text) return NextResponse.json({ error: "Message is empty" }, { status: 400 });
+    const msg: ChatMsg = { manager: String(body.manager || "Guest manager").slice(0, 40), text, at: new Date().toISOString() };
+    state.messages[code] = [...(state.messages[code] ?? []), msg].slice(-50);
+    await saveState(state);
+    return NextResponse.json({ ok: true, persistence: PERSISTENCE_MODE, messages: state.messages[code] });
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });

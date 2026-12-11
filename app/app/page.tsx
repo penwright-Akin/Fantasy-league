@@ -153,6 +153,13 @@ export default function Home() {
   const [badgeClaimed, setBadgeClaimed] = useState(false);
   const [showVs, setShowVs] = useState(false);
   const [vsCopied, setVsCopied] = useState(false);
+  const [swapOut, setSwapOut] = useState<string | null>(null);
+  const [swapIn, setSwapIn] = useState<string | null>(null);
+  const [swapUsed, setSwapUsed] = useState(false);
+  const [alertsOn, setAlertsOn] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [chatMsgs, setChatMsgs] = useState<{ manager: string; text: string; at: string }[]>([]);
+  const [chatText, setChatText] = useState("");
 
   useEffect(() => {
     try {
@@ -179,6 +186,8 @@ export default function Home() {
       const leagues = JSON.parse(localStorage.getItem("fsl-my-leagues") || "[]");
       if (Array.isArray(leagues)) setMyLeagues(leagues);
     } catch { /* ignore */ }
+    try { if (localStorage.getItem("fsl-swap-week1")) setSwapUsed(true); } catch {}
+    try { if (localStorage.getItem("fsl-alerts-on") === "1") setAlertsOn(true); } catch {}
     // Daily check-in streak + badges.
     try {
       const prof = JSON.parse(localStorage.getItem("fsl-profile") || "{}");
@@ -268,6 +277,37 @@ export default function Home() {
   const remaining = BUDGET - spent;
   const squadPoints = picks.reduce((sum, t) => sum + pointsFor(quotes[t], t === captain), 0);
   const isValid = picks.length === SQUAD_SIZE && spent <= BUDGET && !!captain;
+  // Daily quest: one stock a day, deterministic by date. +20 if it's in your squad and green.
+  const questTicker = STOCKS[Math.floor(Date.now() / 86400000) % STOCKS.length].ticker;
+  const questEarned = picks.includes(questTicker) && quotes[questTicker].changePct > 0;
+  const questBonus = questEarned ? 20 : 0;
+  // Price alerts: any pick moving >=5% either way (local, on this device).
+  const priceAlerts = alertsOn ? picks.filter((t) => Math.abs(quotes[t].changePct) >= 5) : [];
+  // Season rotation: Week 1 ends Sunday, Week 2 starts next Monday.
+  const weekEnd = (() => { const d = new Date(); const add = (7 - d.getDay()) % 7 || 7; d.setDate(d.getDate() + add); return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }); })();
+  const weekStart = (() => { const d = new Date(); const add = ((8 - d.getDay()) % 7) || 7; d.setDate(d.getDate() + add); return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }); })();
+  async function refreshStandings() {
+    setRefreshing(true);
+    try { const r = await fetch("/api/league"); const d = await r.json(); if (Array.isArray(d?.standings)) setBackendRows(d.standings); if (d?.persistence) setPersistence(d.persistence); } catch {}
+    setRefreshing(false);
+  }
+  async function sendChat() {
+    if (!activeLeague || !chatText.trim()) return;
+    try {
+      const r = await fetch("/api/league", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "chat-send", code: activeLeague.code, manager: identity.name, text: chatText }) });
+      const d = await r.json(); if (Array.isArray(d?.messages)) setChatMsgs(d.messages); setChatText("");
+    } catch {}
+  }
+  function doSwap() {
+    if (!swapOut || !swapIn || swapUsed) return;
+    if (spent - BY_TICKER[swapOut].cost + BY_TICKER[swapIn].cost > BUDGET) { setMessage(`${swapIn} costs too much after swapping out ${swapOut}. Pick a cheaper stock.`); return; }
+    const next = picks.map((t) => (t === swapOut ? swapIn : t));
+    setPicks(next);
+    if (captain === swapOut) setCaptain(swapIn);
+    setLockedHash(null); setLockedAt(null); setSwapUsed(true);
+    try { localStorage.setItem("fsl-swap-week1", "1"); } catch {}
+    setSwapOut(null); setSwapIn(null); setMessage(`Swapped ${swapOut} out, ${swapIn} in. Lock your squad again to confirm.`);
+  }
 
   const league = useMemo(() => {
     // Real squads saved via the backend API, plus clearly-labelled demo rivals.
@@ -284,6 +324,7 @@ export default function Home() {
     return rows.sort((a, b) => b.points - a.points);
   }, [picks, captain, squadPoints, backendRows, managerId, identity]);
   const yourRank = league.findIndex((r) => r.you) + 1;
+  const seasonWinner = league.length > 0 ? league[0] : null;
 
   function awardBadge(id: string) {
     setBadges((prev) => {
@@ -383,6 +424,7 @@ export default function Home() {
       if (!res.ok) { setLeagueMsg(data?.error || "League not found."); return; }
       setActiveLeague(data.league);
       setLeagueRows(Array.isArray(data.standings) ? data.standings : []);
+      setChatMsgs(Array.isArray(data.messages) ? data.messages : []);
     } catch {
       setLeagueMsg("Could not reach the league server.");
     }
@@ -627,6 +669,9 @@ export default function Home() {
             </span>
           </div>
 
+          <div className="lock-proof">
+            <b>Daily quest — {questTicker}:</b> {questEarned ? `in your squad and green (${fmtPct(quotes[questTicker].changePct)}) — +20 bonus banked.` : picks.includes(questTicker) ? `${questTicker} is in your squad but red today (${fmtPct(quotes[questTicker].changePct)}) — no bonus yet.` : `draft ${questTicker} and if it finishes green today you bank +20 bonus points.`}
+          </div>
           <div className="budget">
             <div className="budget-row">
               <span className="label">Budget used</span>
@@ -743,6 +788,42 @@ export default function Home() {
                   <button className="copy-btn" onClick={downloadSquadPng}>Download / share squad card PNG</button>
                 </div>
               )}
+              {questBonus > 0 && (
+                <div className="lock-proof"><b>Daily quest banked:</b> {questTicker} green in your squad — +{questBonus} bonus on top of your {squadPoints} pts.</div>
+              )}
+              <div className="battle">
+                <h3>Price alerts {alertsOn ? "on" : "off"}</h3>
+                <p className="sub">Alerts fire on this device when any pick moves 5% or more.</p>
+                <button className="copy-btn inline" onClick={() => { const next = !alertsOn; setAlertsOn(next); try { localStorage.setItem("fsl-alerts-on", next ? "1" : "0"); } catch {} }}>
+                  {alertsOn ? "Turn alerts off" : "Turn alerts on"}
+                </button>
+                {alertsOn && (priceAlerts.length === 0
+                  ? <p className="sub" style={{ marginTop: 10 }}>No pick has moved 5% yet today.</p>
+                  : priceAlerts.map((t) => (
+                      <div key={t} className="board-row"><div className="who"><b>{t} {quotes[t].changePct >= 0 ? "surging" : "sliding"}</b><small>{fmtPct(quotes[t].changePct)} today · {pointsFor(quotes[t], t === captain)} pts</small></div></div>
+                    )))}
+              </div>
+              {picks.length === SQUAD_SIZE && (
+                <div className="battle">
+                  <h3>Mid-week swap — {swapUsed ? "used" : "1 free swap"}</h3>
+                  <p className="sub">Swap one stock out for another within budget. One per week; your squad needs locking again after.</p>
+                  {swapUsed ? <p className="sub">Swap used for Week 1. Next swap opens in Week 2.</p> : (
+                    <>
+                      <div className="picked-line">
+                        {picks.map((t) => (<button key={t} className={`picked-chip ${swapOut === t ? "you" : ""}`} onClick={() => setSwapOut(t)}>Out: {t}</button>))}
+                      </div>
+                      <div className="picked-line" style={{ marginTop: 8 }}>
+                        {STOCKS.filter((st) => !picks.includes(st.ticker)).map((st) => (<button key={st.ticker} className={`picked-chip ${swapIn === st.ticker ? "you" : ""}`} onClick={() => setSwapIn(st.ticker)}>In: {st.ticker} · {st.cost}</button>))}
+                      </div>
+                      <button className="gold-btn" style={{ marginTop: 10 }} disabled={!swapOut || !swapIn} onClick={doSwap}>Confirm swap</button>
+                    </>
+                  )}
+                </div>
+              )}
+              <div className="battle">
+                <h3>Onchain winner badge</h3>
+                <p className="sub">{process.env.NEXT_PUBLIC_BADGE_CONTRACT ? `Contract deployed on Base Sepolia: ${process.env.NEXT_PUBLIC_BADGE_CONTRACT}. Claim it from the winner panel when you top the week.` : "Contract is written in the repo but not deployed yet — deploying needs the project wallet with Base Sepolia testnet ETH. No transaction has been sent."}</p>
+              </div>
               {lockedHash && yourRank === 1 && (
                 <div className="winner-badge">
                   <Trophy size={34} />
@@ -851,6 +932,25 @@ export default function Home() {
       {tab === "League" && !showVs && (
         <section>
           <div className="section-title"><h3>Weekly League · Week 1</h3><span>Resets Monday</span></div>
+          <div className="lock-proof">
+            <b>Season 1 · Week 1 ends {weekEnd}.</b> Week 2 starts {weekStart} — points reset, last week's winner is crowned, and your mid-week swap refreshes. {seasonWinner ? `Current leader: ${seasonWinner.name} (${seasonWinner.points} pts).` : ""}
+          </div>
+          <div className="battle">
+            <h3>Shared leaderboard — live from the server</h3>
+            <p className="sub">{persistence === "postgres" ? "Saved squads from every manager, stored in the persistent database." : "Saved squads from every manager on this server. Demo persistence — resets on redeploy until a database is connected."}</p>
+            <button className="copy-btn inline" onClick={refreshStandings}>{refreshing ? "Refreshing…" : "Refresh standings"}</button>
+            <div className="board" style={{ marginTop: 10 }}>
+              {backendRows.length === 0
+                ? <div className="board-row"><div className="who"><small>No squads saved on the server yet — lock yours and it appears here.</small></div></div>
+                : [...backendRows].sort((a, b) => b.points - a.points).map((row, i) => (
+                    <div key={row.id} className={`board-row ${row.id === managerId ? "you" : ""}`}>
+                      <div className="rank">{i + 1}</div>
+                      <div className="who"><b>{row.manager}{row.id === managerId && <span className="you-tag">YOU</span>}</b><small>Captain: {row.captain} · {row.picks.join(" · ")}</small></div>
+                      <div className="bpts">{row.points}</div>
+                    </div>
+                  ))}
+            </div>
+          </div>
           <button className="vs-entry" onClick={() => setShowVs(true)}>
             <span className="vs-badge">VS</span>
             <span className="vs-entry-text">
@@ -923,6 +1023,23 @@ export default function Home() {
                         <div className="bpts">{row.points}</div>
                       </div>
                     ))}
+              </div>
+            )}
+            {activeLeague && (
+              <div className="battle">
+                <h3>League chat — {activeLeague.name}</h3>
+                <p className="sub">Trash talk, kept in the league. {persistence === "postgres" ? "Stored with the league." : "Stored on the server in demo persistence."}</p>
+                <div className="board">
+                  {chatMsgs.length === 0
+                    ? <div className="board-row"><div className="who"><small>No messages yet — start the trash talk.</small></div></div>
+                    : chatMsgs.map((m, i) => (
+                        <div key={i} className="board-row"><div className="who"><b>{m.manager}</b><small>{m.text}</small></div></div>
+                      ))}
+                </div>
+                <div className="league-form" style={{ marginTop: 10 }}>
+                  <input value={chatText} onChange={(e) => setChatText(e.target.value)} placeholder="Say something…" maxLength={140} onKeyDown={(e) => { if (e.key === "Enter") sendChat(); }} />
+                  <button className="gold-btn" onClick={sendChat}>Send</button>
+                </div>
               </div>
             )}
             <p className="fineprint">{persistence === "postgres"

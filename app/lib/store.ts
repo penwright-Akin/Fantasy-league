@@ -34,12 +34,14 @@ export type LeagueRecord = {
   createdAt: string;
 };
 
+export type ChatMsg = { manager: string; text: string; at: string };
 export type StoreState = {
   squads: Record<string, SquadRecord>;
   leagues: Record<string, LeagueRecord>;
+  messages: Record<string, ChatMsg[]>;
 };
 
-const EMPTY: StoreState = { squads: {}, leagues: {} };
+const EMPTY: StoreState = { squads: {}, leagues: {}, messages: {} };
 const DB_URL = process.env.FSL_DATABASE_URL || process.env.DATABASE_URL || "";
 export const PERSISTENCE_MODE: "postgres" | "demo-memory" = DB_URL ? "postgres" : "demo-memory";
 
